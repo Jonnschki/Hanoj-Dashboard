@@ -1,3 +1,4 @@
+using System.Text;
 using LifeDashboard.Core.Abstractions;
 using LifeDashboard.Core.Digest;
 using LifeDashboard.Core.Domain;
@@ -14,20 +15,52 @@ public sealed record DigestContent(
 {
     /// <summary>Text für die Benachrichtigung.</summary>
     public string NotificationText => Digest.ToNotificationText() + (Headlines.Count > 0 ? $" · Top: {Headlines[0].Headline.Title}" : string.Empty);
+
+    /// <summary>Text für den Push über den Tag: Schlagzeilen zuerst (je Zeile mit Quelle), dann Termine und Kurse.</summary>
+    public string PushText
+    {
+        get
+        {
+            var sb = new StringBuilder();
+            foreach (var story in Headlines)
+            {
+                var title = story.Headline.Title.Length > 140 ? story.Headline.Title[..139] + "…" : story.Headline.Title;
+                sb.Append("• ").Append(title).Append(" (").Append(story.Headline.Source).Append(")\n");
+            }
+
+            if (Headlines.Count == 0)
+            {
+                sb.Append("Keine neuen Schlagzeilen aus deiner Auswahl.\n");
+            }
+
+            return sb.Append(Digest.ToNotificationText()).ToString();
+        }
+    }
 }
 
 /// <summary>Stellt den Digest zusammen (für Digest-Seite und Zeitplaner). Netzwerkfehler führen zu einem Digest ohne den jeweiligen Teil.</summary>
 public sealed class DigestService(SyncCoordinator sync, DailyDigestBuilder builder, IMarketDataProvider markets, NewsCoordinator news, ILogger<DigestService> logger)
 {
-    public async Task<DigestContent> BuildAsync(CancellationToken ct = default)
+    public Task<DigestContent> BuildAsync(CancellationToken ct = default) => BuildAsync([], ct);
+
+    /// <summary>
+    /// Schlagzeilen nach der Auswahl in den Einstellungen (Quellen, Themen, Anzahl).
+    /// Geschichten mit einem Link aus <paramref name="alreadySent"/> fallen weg (schon in einem früheren Digest des Tages).
+    /// </summary>
+    public async Task<DigestContent> BuildAsync(IReadOnlyCollection<string> alreadySent, CancellationToken ct = default)
     {
+        var settings = await sync.GetUserSettingsAsync(ct);
         var events = await sync.GetEventsAsync(builder.TodayRange(), ct);
         var quotes = await markets.GetQuotesAsync(await sync.GetWatchlistAsync(ct), ct);
 
         IReadOnlyList<NewsStory> headlines = [];
         try
         {
-            headlines = (await news.GetStoriesAsync(ct: ct)).Take(5).ToList();
+            var sent = alreadySent.ToHashSet(StringComparer.Ordinal);
+            headlines = (await news.GetStoriesAsync(settings.IncludesInDigest, ct))
+                .Where(s => !s.Coverage.Any(c => sent.Contains(c.Link.AbsoluteUri)))
+                .Take(Math.Clamp(settings.DigestHeadlineCount, 1, 10))
+                .ToList();
         }
         catch (HttpRequestException ex)
         {
