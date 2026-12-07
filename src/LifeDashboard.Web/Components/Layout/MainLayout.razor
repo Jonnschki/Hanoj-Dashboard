@@ -1,0 +1,59 @@
+@inherits LayoutComponentBase
+@*
+    Navigation wie in der App:
+    - Breite Bildschirme (PC): fest angedockte linke Leiste mit allen Seiten inkl. Sport und Einstellungen.
+    - Handy: Tabs unten (max. 5: Dashboard, News, Sync, Kalender, Digest), Einstellungen über das Zahnrad oben,
+      Sport über die Dashboard-Kachel.
+*@
+<div class="shell">
+    <nav class="sidebar" aria-label="Hauptnavigation">
+        <div class="brand">
+            <div class="brand-title">Life Dashboard</div>
+            <div class="muted">Alles im Kalender.</div>
+        </div>
+        @foreach (var item in Items)
+        {
+            <NavLink class="side-link" href="@item.Href" Match="@(item.Href == "" ? NavLinkMatch.All : NavLinkMatch.Prefix)">
+                <span class="icon" style="--icon: url('icons/@(item.Icon).svg')"></span>@item.Title
+            </NavLink>
+        }
+        <NavLink class="side-link" href="einstellungen"><span class="icon" style="--icon: url('icons/settings.svg')"></span>Einstellungen</NavLink>
+        <form method="post" action="abmelden" class="logout">
+            <AntiforgeryToken />
+            <button type="submit" class="link-button">Abmelden</button>
+        </form>
+    </nav>
+
+    <header class="topbar">
+        <span class="topbar-title">Life Dashboard</span>
+        <NavLink class="gear" href="einstellungen" aria-label="Einstellungen"><span class="icon" style="--icon: url('icons/settings.svg')"></span></NavLink>
+    </header>
+
+    <main class="content">
+        @Body
+    </main>
+
+    <nav class="tabbar" aria-label="Tabs">
+        @foreach (var item in Items.Where(i => i.OnPhone))
+        {
+            <NavLink class="tab" href="@item.Href" Match="@(item.Href == "" ? NavLinkMatch.All : NavLinkMatch.Prefix)">
+                <span class="icon" style="--icon: url('icons/@(item.Icon).svg')"></span>
+                <span>@item.Title</span>
+            </NavLink>
+        }
+    </nav>
+</div>
+
+@code {
+    private sealed record NavItem(string Title, string Href, string Icon, bool OnPhone);
+
+    private static readonly NavItem[] Items =
+    [
+        new("Dashboard", "", "dashboard", true),
+        new("News", "news", "news", true),
+        new("Sync", "sync", "sync", true),
+        new("Kalender", "kalender", "calendar", true),
+        new("Sport", "sport", "sport", false),
+        new("Digest", "digest", "digest", true),
+    ];
+}

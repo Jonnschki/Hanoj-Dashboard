@@ -1,0 +1,269 @@
+@page "/einstellungen"
+@using LifeDashboard.Core.Sync
+@using LifeDashboard.Infrastructure.Configuration
+@using LifeDashboard.Web.Accounts
+@using Microsoft.Extensions.Options
+@inject SyncCoordinator Sync
+@inject IEnumerable<IAccountConnector> Connectors
+@inject IOptions<MarketDataOptions> MarketOptions
+
+<PageTitle>Einstellungen · Life Dashboard</PageTitle>
+
+<div class="page narrow">
+    <h1 class="page-title">Einstellungen</h1>
+
+    @if (!string.IsNullOrEmpty(status))
+    {
+        <p class="notice" role="status">@status</p>
+    }
+
+    <Tile Title="Konten">
+        <ul class="list">
+            @foreach (var account in accounts)
+            {
+                <li class="row-action">
+                    <span>
+                        <strong class="block">@AccountLinkEndpoints.Label(account.Connector.Kind)</strong>
+                        <span class="muted">@(account.IsConnected ? "Verbunden" : "Nicht verbunden")</span>
+                    </span>
+                    @if (account.IsConnected)
+                    {
+                        <button class="btn btn-secondary" @onclick="() => DisconnectAsync(account)">Trennen</button>
+                    }
+                    else
+                    {
+                        <a class="btn btn-secondary" href="@($"konten/{account.Connector.Kind.ToString().ToLowerInvariant()}/verbinden")" data-enhance-nav="false">Verbinden</a>
+                    }
+                </li>
+            }
+        </ul>
+        <p class="muted small">Die Anmeldung läuft über die feste Adresse des Servers (Tailscale-Name). Danach funktioniert alles auch über die Büro-Adresse.</p>
+    </Tile>
+
+    <Tile Title="Kalender für die Spiegelung">
+        @if (calendars.Count == 0)
+        {
+            <p class="muted">Noch keine Kalender. Zuerst ein Konto verbinden.</p>
+        }
+        @foreach (var c in calendars)
+        {
+            <label class="switch-row">
+                <span>
+                    <strong class="block">@c.Name</strong>
+                    <span class="muted">@c.Role</span>
+                </span>
+                <input type="checkbox" class="switch" @bind="c.IsSelected" disabled="@(!c.CanSelect)" />
+            </label>
+        }
+    </Tile>
+
+    <Tile Title="Fremde Kalender (ICS-Abo, read-only)">
+        @if (icsSubscriptions.Count == 0)
+        {
+            <p class="muted">Noch keine Abos. Bitte z. B. einen Kunden, seinen Kalender in Outlook zu veröffentlichen, und füge den ICS-Link hier ein.</p>
+        }
+        <ul class="list">
+            @foreach (var item in icsSubscriptions)
+            {
+                <li class="row-action">
+                    <span>
+                        <strong class="block">@item.Name</strong>
+                        <span class="muted">@item.Details</span>
+                    </span>
+                    <button class="btn btn-secondary" @onclick="() => RemoveIcsAsync(item)">Entfernen</button>
+                </li>
+            }
+        </ul>
+
+        <div class="form">
+            <strong>Neues Abo</strong>
+            <input class="input" placeholder="Name, z. B. Kunde Müller GmbH" @bind="newIcsName" />
+            <input class="input" type="password" autocomplete="off" placeholder="https://… oder webcal://… (.ics)" @bind="newIcsUrl" />
+            <select class="input" aria-label="Bereich" @bind="newIcsCategory">
+                @foreach (var category in Enum.GetValues<CalendarCategory>())
+                {
+                    <option value="@category">@category</option>
+                }
+            </select>
+            <button class="btn btn-secondary" @onclick="AddIcsAsync" disabled="@isAddingIcs">Abo hinzufügen und testen</button>
+            <p class="muted">@icsStatus</p>
+            <p class="muted small">Der Link ist geheim (wer ihn kennt, sieht den Kalender). Er wird nur verschlüsselt im sicheren Speicher des Servers abgelegt.</p>
+        </div>
+    </Tile>
+
+    <Tile Title="Datenschutz-Regeln">
+        <div class="form">
+            <strong>Privat → Arbeit (und umgekehrt)</strong>
+            <select class="input" @bind="privateToWork">
+                @foreach (var level in Enum.GetValues<MirrorDetailLevel>())
+                {
+                    <option value="@level">@level</option>
+                }
+            </select>
+            <p class="muted">BusyOnly = nur „Beschäftigt“, ohne Titel und Details (Standard). None = gar nicht spiegeln. Full = alle Details.</p>
+        </div>
+    </Tile>
+
+    <Tile Title="Sport">
+        <div class="form">
+            <strong>Zielkalender für Strava-Aktivitäten</strong>
+            <select class="input" @bind="sportTargetId">
+                <option value="">Kalender wählen</option>
+                @foreach (var option in sportTargets)
+                {
+                    <option value="@option.Id">@option.Name</option>
+                }
+            </select>
+            <p class="muted">Dieser Kalender wird mit Aktivitäten gefüllt, aber nicht in andere Kalender gespiegelt.</p>
+        </div>
+    </Tile>
+
+    <Tile Title="Daily Digest &amp; Watchlist">
+        <div class="form">
+            <strong>Uhrzeit</strong>
+            <input class="input" type="time" @bind="digestTime" />
+            <strong>Watchlist (kommagetrennt, leer = Standard)</strong>
+            <input class="input" placeholder="@watchlistPlaceholder" @bind="watchlist" />
+        </div>
+    </Tile>
+
+    <button class="btn btn-primary btn-wide" @onclick="SaveAsync">Einstellungen speichern</button>
+
+    <Tile Title="Export">
+        <div class="button-row">
+            <a class="btn btn-secondary" href="export/termine.xlsx" download data-enhance-nav="false">Termine → Excel</a>
+            <a class="btn btn-secondary" href="export/termine.csv" download data-enhance-nav="false">Termine → CSV</a>
+            <a class="btn btn-secondary" href="export/sport.xlsx" download data-enhance-nav="false">Sport (12 Monate) → Excel</a>
+            <a class="btn btn-secondary" href="export/sync-protokoll.xlsx" download data-enhance-nav="false">Sync-Protokoll → Excel</a>
+        </div>
+    </Tile>
+
+    <form method="post" action="abmelden" class="logout-phone">
+        <AntiforgeryToken />
+        <button type="submit" class="btn btn-secondary btn-wide">Abmelden</button>
+    </form>
+</div>
+
+@code {
+    private sealed record AccountItem(IAccountConnector Connector, bool IsConnected);
+
+    [SupplyParameterFromQuery(Name = "meldung")]
+    private string? Meldung { get; set; }
+
+    private List<AccountItem> accounts = [];
+    private List<CalendarChoice> calendars = [];
+    private List<CalendarOption> sportTargets = [];
+    private List<IcsItem> icsSubscriptions = [];
+    private string newIcsName = string.Empty;
+    private string newIcsUrl = string.Empty;
+    private CalendarCategory newIcsCategory = CalendarCategory.Work;
+    private string icsStatus = string.Empty;
+    private bool isAddingIcs;
+    private MirrorDetailLevel privateToWork = MirrorDetailLevel.BusyOnly;
+    private string sportTargetId = string.Empty;
+    private TimeOnly digestTime;
+    private string watchlist = string.Empty;
+    private string watchlistPlaceholder = string.Empty;
+    private string status = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        watchlistPlaceholder = string.Join(", ", MarketOptions.Value.Watchlist);
+        status = Meldung ?? string.Empty; // Ergebnis einer Konto-Anmeldung bzw. eines Exports
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        var list = new List<AccountItem>();
+        foreach (var connector in Connectors)
+        {
+            list.Add(new AccountItem(connector, await connector.IsConnectedAsync()));
+        }
+
+        accounts = list;
+
+        var settings = await Sync.GetUserSettingsAsync();
+        var selected = await Sync.GetSelectedCalendarIdsAsync();
+        var sportTarget = await Sync.GetActivityTargetCalendarIdAsync();
+
+        var all = await Sync.GetCalendarsAsync();
+        calendars = all.Select(x => new CalendarChoice(x.Calendar, selected.Contains(x.Calendar.Id))).ToList();
+        sportTargets = all.Where(x => x.Calendar.IsWritable).Select(x => new CalendarOption(x.Calendar.Id, x.Calendar.Name)).ToList();
+        icsSubscriptions = settings.IcsSubscriptions.Select(IcsItem.From).ToList();
+
+        sportTargetId = sportTargets.FirstOrDefault(o => o.Id == sportTarget)?.Id ?? string.Empty;
+        privateToWork = settings.PrivateWorkDetailLevel;
+        digestTime = settings.DigestTime;
+        watchlist = string.Join(", ", settings.Watchlist);
+        StateHasChanged();
+    }
+
+    private async Task SaveAsync()
+    {
+        var current = await Sync.GetUserSettingsAsync();
+        var updated = current with
+        {
+            HasCalendarSelection = true,
+            SelectedCalendarIds = calendars.Where(c => c.CanSelect && c.IsSelected).Select(c => c.Calendar.Id).ToList(),
+            ActivityTargetCalendarId = string.IsNullOrEmpty(sportTargetId) ? null : sportTargetId,
+            PrivateWorkDetailLevel = privateToWork,
+            DigestTime = digestTime,
+            Watchlist = UserSettings.ParseWatchlist(watchlist),
+        };
+
+        await Sync.SaveUserSettingsAsync(updated);
+        watchlist = string.Join(", ", updated.Watchlist);
+        status = $"Gespeichert ({DateTime.Now:HH:mm}).";
+    }
+
+    private async Task AddIcsAsync()
+    {
+        isAddingIcs = true;
+        icsStatus = "Link wird geprüft …";
+        StateHasChanged();
+        try
+        {
+            var name = newIcsName;
+            var result = await Sync.AddIcsSubscriptionAsync(name, newIcsUrl, newIcsCategory);
+            if (result.IsFailure && result.Error.Code is "ics.url" or "ics.name")
+            {
+                icsStatus = result.Error.Message; // Eingabefehler: nichts gespeichert
+                return;
+            }
+
+            newIcsName = string.Empty;
+            newIcsUrl = string.Empty; // Geheimen Link nicht im Eingabefeld stehen lassen
+            icsStatus = result.IsSuccess
+                ? $"„{name.Trim()}“ hinzugefügt: {result.Value} Termine in den nächsten 30 Tagen."
+                : $"„{name.Trim()}“ gespeichert, aber der Abruf schlug fehl: {result.Error.Message}";
+            await LoadAsync();
+        }
+        finally
+        {
+            isAddingIcs = false;
+        }
+    }
+
+    private async Task RemoveIcsAsync(IcsItem item)
+    {
+        await Sync.RemoveIcsSubscriptionAsync(item.Id);
+        icsStatus = $"„{item.Name}“ entfernt.";
+        await LoadAsync();
+    }
+
+    private async Task DisconnectAsync(AccountItem item)
+    {
+        await item.Connector.DisconnectAsync();
+        Sync.InvalidateCalendars(); // entfernte Kalender sofort aus Auswahl, Dashboard und Sync nehmen
+        await LoadAsync();
+        status = $"{AccountLinkEndpoints.Label(item.Connector.Kind)} getrennt.";
+    }
+}

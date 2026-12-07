@@ -1,0 +1,11 @@
+@page "/fehler"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout LoginLayout
+
+<PageTitle>Fehler · Life Dashboard</PageTitle>
+<section class="tile login-box">
+    <h1 class="page-title">Etwas ist schiefgelaufen</h1>
+    <p class="muted">Bitte die Seite neu laden. Details stehen im Server-Log (<code>docker compose logs app</code>).</p>
+    <a class="btn btn-secondary" href="/">Zum Dashboard</a>
+</section>

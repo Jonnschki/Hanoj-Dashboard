@@ -1,0 +1,60 @@
+@page "/kalender"
+@inject SyncCoordinator Sync
+@inject IClock Clock
+
+<PageTitle>Kalender · Life Dashboard</PageTitle>
+
+<div class="page narrow">
+    <h1 class="page-title">Nächste 14 Tage</h1>
+    <p class="muted">Alle Kalender inkl. geteilter (read-only) Kalender.</p>
+
+    @if (days is null)
+    {
+        <p class="muted">Lädt …</p>
+    }
+    else if (days.Count == 0)
+    {
+        <p class="muted">Keine Termine.</p>
+    }
+    else
+    {
+        @foreach (var day in days)
+        {
+            <Tile Title="@day.Title">
+                <ul class="list">
+                    @foreach (var e in day.Items)
+                    {
+                        <li class="event">
+                            <span class="muted when">@e.When</span>
+                            <span class="event-body">
+                                <strong>@e.Title</strong>
+                                <span class="meta"><span class="muted">@e.CalendarName</span> <span class="badge">@e.Badge</span></span>
+                            </span>
+                        </li>
+                    }
+                </ul>
+            </Tile>
+        }
+    }
+</div>
+
+@code {
+    private sealed record DayGroup(string Title, IReadOnlyList<EventItem> Items);
+
+    private List<DayGroup>? days;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        var events = await Sync.GetEventsAsync(DateRange.Around(Clock.UtcNow, TimeSpan.FromDays(1), TimeSpan.FromDays(14)));
+        days = events
+            .GroupBy(e => e.Event.Schedule.SortKeyUtc.ToLocalTime().Date)
+            .Select(g => new DayGroup(g.Key.ToString("dddd, d. MMMM", CultureInfo.GetCultureInfo("de-AT")), g.Select(x => EventItem.From(x.Calendar, x.Event, includeDate: false)).ToList()))
+            .ToList();
+        StateHasChanged();
+    }
+}

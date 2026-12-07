@@ -1,0 +1,106 @@
+@page "/digest"
+@inject DigestService DigestService
+@inject NewsCoordinator News
+
+<PageTitle>Digest · Life Dashboard</PageTitle>
+
+<div class="page narrow">
+    <h1 class="page-title">Daily Digest</h1>
+
+    <div class="actions">
+        <button class="btn btn-primary" @onclick="BuildAsync" disabled="@isBusy">@(isBusy ? "Wird erstellt …" : "Digest erstellen")</button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(headline))
+    {
+        <Tile>
+            <strong>@headline</strong>
+            <div class="muted small">@status</div>
+        </Tile>
+    }
+
+    <Tile Title="Die wichtigsten Schlagzeilen">
+        <ul class="list">
+            @foreach (var story in headlines)
+            {
+                <li>
+                    <a class="story" href="@story.Link" target="_blank" rel="noopener noreferrer">
+                        <strong>@story.Title</strong>
+                        <span class="muted small">@story.Meta</span>
+                    </a>
+                </li>
+            }
+        </ul>
+    </Tile>
+
+    <Tile Title="Heute">
+        @if (events.Count == 0)
+        {
+            <p class="muted">Keine Termine heute.</p>
+        }
+        <ul class="list">
+            @foreach (var e in events)
+            {
+                <li class="event">
+                    <span class="muted when">@e.When</span>
+                    <span class="event-body">
+                        <strong>@e.Title</strong>
+                        <span class="meta"><span class="muted">@e.CalendarName</span> <span class="badge">@e.Badge</span></span>
+                    </span>
+                </li>
+            }
+        </ul>
+    </Tile>
+
+    <Tile Title="Märkte">
+        <table class="quotes">
+            @foreach (var q in quotes)
+            {
+                <tr>
+                    <th>@q.Symbol</th>
+                    <td>@q.Price</td>
+                    <td class="@(q.IsUp ? "up" : "down")">@q.Change</td>
+                </tr>
+            }
+        </table>
+    </Tile>
+
+    <p class="muted small">Benachrichtigungen gibt es in der Web-Version nicht. Der Digest steht immer aktuell auf dieser Seite.</p>
+</div>
+
+@code {
+    private List<StoryItem> headlines = [];
+    private List<EventItem> events = [];
+    private List<QuoteItem> quotes = [];
+    private string headline = string.Empty;
+    private string status = string.Empty;
+    private bool isBusy;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await BuildAsync();
+        }
+    }
+
+    private async Task BuildAsync()
+    {
+        isBusy = true;
+        StateHasChanged();
+        try
+        {
+            var content = await DigestService.BuildAsync();
+            events = content.Events.Select(x => EventItem.From(x.Calendar, x.Event, includeDate: false)).ToList();
+            quotes = content.Digest.Quotes.Select(QuoteItem.From).ToList();
+            headlines = content.Headlines.Select(s => StoryItem.From(s, News)).ToList();
+            headline = content.NotificationText;
+            status = $"Märkte: {content.MarketSource}";
+        }
+        finally
+        {
+            isBusy = false;
+            StateHasChanged();
+        }
+    }
+}
