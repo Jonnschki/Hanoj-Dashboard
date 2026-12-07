@@ -490,3 +490,8 @@ appsettings.Local.json
 *.db-wal
 *.sqlite
 exports/
+
+# --- Web-App (Docker) ---
+backups/
+dashboard-root.crt
+!deploy/backup/

@@ -1,0 +1,42 @@
+# HTTPS-Zugang zum Life Dashboard (Dienst "proxy"), getrennt vom Proxy der Gutachten-App.
+# Siehe docs/WEB.md.
+#
+# SERVER_NAMES  Adressen des Servers, kommagetrennt, z. B.
+#               "192.168.0.10, server.local, server.tailnet-name.ts.net"
+# CADDY_TLS     "internal" (Standard): eigene Zertifizierungsstelle; deren Root-Zertifikat wird einmal
+#               auf den eigenen Geräten installiert (deploy/export-ca.sh).
+{
+	# Admin-API nicht nötig (Konfiguration ändert sich nur per Neustart)
+	admin off
+	# Root-Zertifikat nicht in den Container-Truststore installieren; die Geräte bekommen es per export-ca.sh
+	skip_install_trust
+	# Port 80/443 gehören der Gutachten-App. HTTPS nur auf 8443, kein HTTP-Redirect (http_port wird nicht veröffentlicht).
+	https_port 8443
+	http_port 8081
+	auto_https disable_redirects
+	# Zertifikat für Aufrufe über eine IP-Adresse (ohne SNI); setzt deploy/caddy-start.sh
+	default_sni {$CADDY_DEFAULT_SNI:localhost}
+	# Eigener Name der Zertifizierungsstelle, damit sie sich im Zertifikatsspeicher von der der Gutachten-App unterscheidet
+	pki {
+		ca local {
+			name "Life Dashboard"
+			root_cn "Life Dashboard Root CA"
+			intermediate_cn "Life Dashboard Intermediate CA"
+		}
+	}
+}
+
+{$SERVER_NAMES} {
+	tls {$CADDY_TLS:internal}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	request_body {
+		max_size 2MB
+	}
+
+	reverse_proxy app:8080
+}
