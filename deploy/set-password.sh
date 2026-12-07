@@ -18,6 +18,11 @@ if [[ "$pw1" != "$pw2" ]]; then
   echo "Passwörter stimmen nicht überein." >&2
   exit 1
 fi
+# Gleiche Regel wie die App (--hash-password), aber vor dem Bauen des Images prüfen.
+if (( ${#pw1} < 10 )); then
+  echo "Passwort zu kurz (mindestens 10 Zeichen). Nichts geändert." >&2
+  exit 1
+fi
 
 echo "Erzeuge Hash (baut bei Bedarf zuerst das App-Image) …"
 docker compose build app >/dev/null
