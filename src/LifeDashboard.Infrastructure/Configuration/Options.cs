@@ -24,6 +24,9 @@ public sealed class MicrosoftOptions
     /// <summary>"common" (Arbeit + privat), "organizations" oder konkrete Tenant-ID.</summary>
     public string TenantId { get; set; } = "common";
 
+    /// <summary>Nur Web-App (App-Registrierung mit Plattform "Web"): geheimer Clientschlüssel. Die Desktop-App braucht keinen.</summary>
+    public string? ClientSecret { get; set; }
+
     /// <summary>Redirect-URI, z. B. "msauth.at.hanoj.lifedashboard://auth" (iOS) bzw. "http://localhost" (Windows).</summary>
     public string? RedirectUri { get; set; }
 

@@ -1,0 +1,88 @@
+@page "/login"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout LoginLayout
+@using System.Security.Claims
+@using LifeDashboard.Web.Security
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@using Microsoft.Extensions.Options
+@inject LoginThrottle Throttle
+@inject IOptions<AuthOptions> Auth
+@inject NavigationManager Navigation
+@inject ILogger<LoginPage> Logger
+
+<PageTitle>Anmelden · Life Dashboard</PageTitle>
+
+<section class="tile login-box">
+    <h1 class="page-title">Life Dashboard</h1>
+    <p class="muted">Bitte mit deinem Passwort anmelden.</p>
+
+    <form method="post" @formname="login" @onsubmit="SignInAsync">
+        <AntiforgeryToken />
+        <label for="password" class="label">Passwort</label>
+        <input id="password" name="Password" type="password" autocomplete="current-password" required autofocus class="input" />
+        <input type="hidden" name="ReturnUrl" value="@ReturnUrl" />
+        <button type="submit" class="btn btn-primary btn-wide">Anmelden</button>
+    </form>
+
+    @if (Message is not null)
+    {
+        <p class="error" role="alert">@Message</p>
+    }
+</section>
+
+@code {
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm(FormName = "login", Name = "Password")]
+    private string? Password { get; set; }
+
+    [SupplyParameterFromQuery(Name = "ReturnUrl")]
+    private string? QueryReturnUrl { get; set; }
+
+    [SupplyParameterFromForm(FormName = "login", Name = "ReturnUrl")]
+    private string? FormReturnUrl { get; set; }
+
+    private string? ReturnUrl => FormReturnUrl ?? QueryReturnUrl;
+
+    private string? Message { get; set; }
+
+    private async Task SignInAsync()
+    {
+        if (Throttle.IsLocked(out var remaining))
+        {
+            Message = $"Zu viele Fehlversuche. Bitte in {Math.Ceiling(remaining.TotalMinutes)} Minuten erneut versuchen.";
+            return;
+        }
+
+        if (!PasswordHash.LooksValid(Auth.Value.PasswordHash))
+        {
+            Message = "Auf dem Server ist noch kein Passwort eingerichtet (siehe README, deploy/set-password.sh).";
+            return;
+        }
+
+        if (!PasswordHash.Verify(Password, Auth.Value.PasswordHash))
+        {
+            Throttle.RegisterFailure();
+            Logger.LogWarning("Fehlgeschlagener Login von {Ip}", HttpContext.Connection.RemoteIpAddress);
+            Message = "Passwort falsch.";
+            return;
+        }
+
+        Throttle.Reset();
+        var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, "Besitzer")], CookieAuthenticationDefaults.AuthenticationScheme);
+        await HttpContext.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            new ClaimsPrincipal(identity),
+            new AuthenticationProperties { IsPersistent = true });
+        Navigation.NavigateTo(SafeReturnUrl(ReturnUrl), forceLoad: true);
+    }
+
+    /// <summary>Nur Pfade innerhalb der App (Schutz gegen Weiterleitung auf fremde Seiten).</summary>
+    internal static string SafeReturnUrl(string? url)
+        => !string.IsNullOrEmpty(url) && url.StartsWith('/') && !url.StartsWith("//", StringComparison.Ordinal) && !url.StartsWith("/\\", StringComparison.Ordinal)
+            ? url
+            : "/";
+}

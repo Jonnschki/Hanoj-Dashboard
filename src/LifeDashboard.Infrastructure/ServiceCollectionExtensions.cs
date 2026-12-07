@@ -69,7 +69,7 @@ public static class ServiceCollectionExtensions
     /// Kalender-Provider und Login-Connectoren. Jeder Provider wird einzeln als <see cref="ICalendarProvider"/>
     /// registriert; die SyncEngine bekommt alle über <c>IEnumerable&lt;ICalendarProvider&gt;</c>.
     /// </summary>
-    public static IServiceCollection AddCalendars(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddCalendars(this IServiceCollection services, IConfiguration configuration, SignInMode signIn = SignInMode.Desktop)
     {
         var app = configuration.GetSection(AppOptions.Section).Get<AppOptions>() ?? new AppOptions();
         if (app.UseDemoData)
@@ -82,7 +82,7 @@ public static class ServiceCollectionExtensions
             }
         }
 
-        AddAccounts(services, configuration);
+        AddAccounts(services, configuration, signIn);
 
         if (!app.UseDemoData)
         {
@@ -91,7 +91,7 @@ public static class ServiceCollectionExtensions
             services.AddHttpClient("graph").AddStandardResilienceHandler(o => o.Retry.DisableForUnsafeHttpMethods());
             services.AddHttpClient("google").AddStandardResilienceHandler(o => o.Retry.DisableForUnsafeHttpMethods());
             services.AddSingleton<ICalendarProvider>(sp => new MicrosoftGraph.GraphCalendarProvider(
-                sp.GetRequiredService<IHttpClientFactory>().CreateClient("graph"), sp.GetRequiredService<MicrosoftGraph.MicrosoftSession>()));
+                sp.GetRequiredService<IHttpClientFactory>().CreateClient("graph"), sp.GetRequiredKeyedService<IAccessTokenSource>(ProviderKind.Microsoft)));
             services.AddSingleton<ICalendarProvider>(sp => new GoogleCalendar.GoogleCalendarProvider(
                 sp.GetRequiredService<IHttpClientFactory>().CreateClient("google"), sp.GetRequiredKeyedService<Auth.OAuthSession>(ProviderKind.Google)));
         }
@@ -113,7 +113,7 @@ public static class ServiceCollectionExtensions
     /// Anmeldungen: Microsoft (MSAL), Google und Strava (eigener OAuth-Ablauf über <see cref="Auth.LoopbackBrowser"/>).
     /// Die App muss <see cref="IUrlLauncher"/> und <see cref="ISecureTokenStore"/> bereitstellen.
     /// </summary>
-    private static void AddAccounts(IServiceCollection services, IConfiguration configuration)
+    private static void AddAccounts(IServiceCollection services, IConfiguration configuration, SignInMode signIn)
     {
         if (services.Any(d => d.ServiceType == typeof(Auth.LoopbackBrowser)))
         {
@@ -123,7 +123,34 @@ public static class ServiceCollectionExtensions
         // Token-Endpunkte bewusst OHNE automatische Wiederholung (Anmeldecodes sind nur einmal gültig).
         services.AddHttpClient("oauth", c => c.Timeout = TimeSpan.FromSeconds(30));
         services.AddSingleton<Auth.LoopbackBrowser>();
-        services.AddSingleton<MicrosoftGraph.MicrosoftSession>();
+
+        if (signIn == SignInMode.Web)
+        {
+            // Web-App: Microsoft über denselben OAuth-Ablauf wie Google/Strava (Rückleitung an die Web-Adresse, kein MSAL).
+            var microsoft = configuration.GetSection(MicrosoftOptions.Section).Get<MicrosoftOptions>() ?? new MicrosoftOptions();
+            services.AddKeyedSingleton(ProviderKind.Microsoft, (sp, _) =>
+            {
+                var factory = sp.GetRequiredService<IHttpClientFactory>();
+                return new Auth.OAuthSession(
+                    MicrosoftGraph.MicrosoftOAuth.Create(microsoft),
+                    factory.CreateClient("oauth"),
+                    sp.GetRequiredService<Auth.LoopbackBrowser>(),
+                    sp.GetRequiredService<ISecureTokenStore>(),
+                    sp.GetRequiredService<IClock>(),
+                    sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Auth.OAuthSession>>())
+                {
+                    ResolveAccountName = (token, ct) => MicrosoftGraph.MicrosoftOAuth.ResolveUserNameAsync(factory.CreateClient("oauth"), token, ct),
+                };
+            });
+            services.AddKeyedSingleton<IAccessTokenSource>(ProviderKind.Microsoft, (sp, key) => sp.GetRequiredKeyedService<Auth.OAuthSession>(key));
+            services.AddSingleton<IAccountConnector>(sp => new Auth.OAuthAccountConnector(sp.GetRequiredKeyedService<Auth.OAuthSession>(ProviderKind.Microsoft)));
+        }
+        else
+        {
+            services.AddSingleton<MicrosoftGraph.MicrosoftSession>();
+            services.AddKeyedSingleton<IAccessTokenSource>(ProviderKind.Microsoft, (sp, _) => sp.GetRequiredService<MicrosoftGraph.MicrosoftSession>());
+            services.AddSingleton<IAccountConnector, MicrosoftGraph.MsalAccountConnector>();
+        }
 
         var google = configuration.GetSection(GoogleOptions.Section).Get<GoogleOptions>() ?? new GoogleOptions();
         services.AddKeyedSingleton(ProviderKind.Google, (sp, _) =>
@@ -153,13 +180,12 @@ public static class ServiceCollectionExtensions
             AccountNameFromTokenResponse = StravaOAuth.AthleteName,
         });
 
-        services.AddSingleton<IAccountConnector, MicrosoftGraph.MsalAccountConnector>();
         services.AddSingleton<IAccountConnector>(sp => new Auth.OAuthAccountConnector(sp.GetRequiredKeyedService<Auth.OAuthSession>(ProviderKind.Google)));
         services.AddSingleton<IAccountConnector>(sp => new Auth.OAuthAccountConnector(sp.GetRequiredKeyedService<Auth.OAuthSession>(ProviderKind.Strava)));
     }
 
     /// <summary>Strava (bzw. Demo-Aktivitäten) inkl. HttpClient mit Retry/Backoff/Timeout.</summary>
-    public static IServiceCollection AddActivities(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddActivities(this IServiceCollection services, IConfiguration configuration, SignInMode signIn = SignInMode.Desktop)
     {
         var app = configuration.GetSection(AppOptions.Section).Get<AppOptions>() ?? new AppOptions();
         if (app.UseDemoData)
@@ -168,7 +194,7 @@ public static class ServiceCollectionExtensions
             return services;
         }
 
-        AddAccounts(services, configuration);
+        AddAccounts(services, configuration, signIn);
         services.AddHttpClient("strava", (sp, client) => client.BaseAddress = sp.GetRequiredService<IOptions<StravaOptions>>().Value.BaseAddress)
             .AddStandardResilienceHandler(); // Polly v8: Retry (exp. Backoff + Jitter, beachtet Retry-After), Circuit Breaker, Timeouts
         services.AddSingleton<IActivityProvider>(sp => new StravaActivityProvider(
@@ -242,13 +268,24 @@ public static class ServiceCollectionExtensions
     /// <param name="services">DI-Container.</param>
     /// <param name="configuration">Konfiguration (appsettings).</param>
     /// <param name="databasePath">Pfad der SQLite-Datei (App: FileSystem.AppDataDirectory).</param>
-    public static IServiceCollection AddLifeDashboard(this IServiceCollection services, IConfiguration configuration, string databasePath) => services
+    /// <param name="signIn">Desktop (MAUI-App, System-Browser + MSAL) oder Web (Rückleitung an die Web-App).</param>
+    public static IServiceCollection AddLifeDashboard(this IServiceCollection services, IConfiguration configuration, string databasePath, SignInMode signIn = SignInMode.Desktop) => services
         .AddLifeDashboardOptions(configuration)
         .AddLifeDashboardCore()
         .AddPersistence(configuration, databasePath)
-        .AddCalendars(configuration)
-        .AddActivities(configuration)
+        .AddCalendars(configuration, signIn)
+        .AddActivities(configuration, signIn)
         .AddMarketData(configuration)
         .AddNews()
         .AddExport();
+}
+
+/// <summary>Wie Konten angemeldet werden.</summary>
+public enum SignInMode
+{
+    /// <summary>MAUI-App: System-Browser mit Rückleitung auf 127.0.0.1, Microsoft über MSAL.</summary>
+    Desktop,
+
+    /// <summary>Web-App: Rückleitung an eine feste HTTPS-Adresse der Web-App, alle Anbieter über <see cref="Auth.OAuthSession"/>.</summary>
+    Web,
 }

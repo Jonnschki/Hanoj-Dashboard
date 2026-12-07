@@ -1,0 +1,86 @@
+# Web-Version des Life Dashboards: eigener Stack, völlig getrennt von anderen Apps auf demselben Server
+# (eigenes Netz, eigene Volumes, eigene .env, eigener HTTPS-Proxy auf Port 8443). Siehe docs/WEB.md.
+#   Starten:   docker compose up -d --build --wait
+#   Logs:      docker compose logs -f app
+name: dashboard
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  app:
+    logging: *logging
+    build: .
+    image: dashboard-app:local
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Vienna
+      Web__DataDirectory: /data
+      # Feste Adresse für die Konto-Logins (OAuth-Rückleitung), z. B. https://server.tailnet-name.ts.net:8443
+      Web__PublicBaseUrl: ${PUBLIC_BASE_URL:-}
+      Auth__PasswordHash: ${DASHBOARD_PASSWORD_HASH:-}
+      App__UseDemoData: ${DEMO_MODE:-false}
+      Microsoft__ClientId: ${MICROSOFT_CLIENT_ID:-}
+      Microsoft__ClientSecret: ${MICROSOFT_CLIENT_SECRET:-}
+      Microsoft__TenantId: ${MICROSOFT_TENANT_ID:-common}
+      Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      Strava__ClientId: ${STRAVA_CLIENT_ID:-}
+      Strava__ClientSecret: ${STRAVA_CLIENT_SECRET:-}
+      MarketData__ApiKey: ${FINNHUB_API_KEY:-}
+    volumes:
+      - app-data:/data
+    # Nur lokal auf dem Rechner selbst erreichbar (zum Testen ohne Proxy); von außen nur über den Proxy.
+    ports:
+      - "127.0.0.1:${APP_LOCAL_PORT:-8090}:8080"
+    # Der Server hat 8 GB RAM und teilt sie mit der Gutachten-App.
+    mem_limit: 768m
+
+  # HTTPS mit eigener Zertifizierungsstelle (tls internal) auf Port 8443. Port 80/443 gehören der Gutachten-App.
+  proxy:
+    logging: *logging
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    command: ["sh", "/etc/caddy/start.sh"]
+    environment:
+      SERVER_NAMES: ${SERVER_NAMES:-localhost}
+      CADDY_TLS: ${CADDY_TLS:-internal}
+    ports:
+      - "${PROXY_HTTPS_PORT:-8443}:8443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/caddy-start.sh:/etc/caddy/start.sh:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    mem_limit: 128m
+    depends_on:
+      app:
+        condition: service_healthy
+
+  # Nächtliche Sicherung (SQLite, verschlüsselte Tokens + Schlüssel, Zertifizierungsstelle) in BACKUP_DIR.
+  #   Jetzt sichern:  docker compose exec backup backup.sh
+  #   Übersicht:      docker compose exec backup ls -lh /backups
+  backup:
+    logging: *logging
+    build: ./deploy/backup
+    image: dashboard-backup:local
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Vienna
+      BACKUP_TIME: ${BACKUP_TIME:-03:15}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - app-data:/data
+      - caddy-data:/caddy:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    mem_limit: 64m
+
+volumes:
+  # SQLite-Datenbank, verschlüsselte Tokens (secrets.dat) und deren Schlüssel (keys/) – nicht löschen
+  app-data:
+  # Zertifizierungsstelle des Proxys (Root-Zertifikat ist auf den eigenen Geräten installiert – nicht löschen)
+  caddy-data:
+  caddy-config:

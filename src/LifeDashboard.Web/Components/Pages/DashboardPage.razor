@@ -1,0 +1,206 @@
+@page "/"
+@using LifeDashboard.Core.Digest
+@inject SyncCoordinator Sync
+@inject DailyDigestBuilder Digest
+@inject IActivityProvider Activities
+@inject IMarketDataProvider Markets
+@inject NewsCoordinator News
+@inject IClock Clock
+
+<PageTitle>Dashboard · Life Dashboard</PageTitle>
+
+<div class="page">
+    <h1 class="page-title">@greeting</h1>
+
+    <div class="actions">
+        <a class="btn btn-primary btn-refresh" href="sync?autostart=true">⟳&nbsp; Aktualisieren</a>
+        <button class="btn btn-secondary" @onclick="LoadAsync" disabled="@isBusy">@(isBusy ? "Lädt …" : "Neu laden")</button>
+    </div>
+
+    <div class="grid">
+        <Tile Title="Schlagzeilen" Class="span-full">
+            @if (headlines.Count == 0)
+            {
+                <p class="muted">@(headlinesFailed ? "Schlagzeilen nicht erreichbar." : "Schlagzeilen werden geladen …")</p>
+            }
+            <ul class="list">
+                @foreach (var story in headlines)
+                {
+                    <li>
+                        <a class="story" href="@story.Link" target="_blank" rel="noopener noreferrer">
+                            <strong>@story.Title</strong>
+                            <span class="meta">
+                                <span class="muted small">@story.Meta</span>
+                                @if (story.HasOtherSources)
+                                {
+                                    <span class="badge">@story.OtherSources</span>
+                                }
+                            </span>
+                        </a>
+                    </li>
+                }
+            </ul>
+            <a class="btn btn-secondary" href="news">Alle Schlagzeilen</a>
+        </Tile>
+
+        <Tile Title="Heute" Class="span-half">
+            @if (today.Count == 0)
+            {
+                <p class="muted">@(loaded ? "Keine Termine heute 🎉" : "Lädt …")</p>
+            }
+            <ul class="list">
+                @foreach (var e in today)
+                {
+                    <li class="event">
+                        <span class="muted when">@e.When</span>
+                        <span class="event-body">
+                            <strong class="truncate">@e.Title</strong>
+                            <span class="meta"><span class="muted">@e.CalendarName</span> <span class="badge">@e.Badge</span></span>
+                        </span>
+                    </li>
+                }
+            </ul>
+        </Tile>
+
+        <Tile Title="Nächste Termine" Class="span-half">
+            @if (upcoming.Count == 0)
+            {
+                <p class="muted">@(loaded ? "Nichts geplant." : "Lädt …")</p>
+            }
+            <ul class="list">
+                @foreach (var e in upcoming)
+                {
+                    <li>
+                        <strong class="truncate">@e.Title</strong>
+                        <div class="muted">@e.When</div>
+                    </li>
+                }
+            </ul>
+        </Tile>
+
+        <Tile Title="Sport · 7 Tage" Class="span-third">
+            <a class="tile-link" href="sport">
+                <div class="big-number">@sportSummary</div>
+                <div class="muted">@sportDetails</div>
+            </a>
+        </Tile>
+
+        <Tile Title="Märkte" Class="span-third">
+            <table class="quotes">
+                @foreach (var q in quotes)
+                {
+                    <tr>
+                        <th>@q.Symbol</th>
+                        <td>@q.Price</td>
+                        <td class="@(q.IsUp ? "up" : "down")">@q.Change</td>
+                    </tr>
+                }
+            </table>
+            <p class="muted small">@marketSource</p>
+        </Tile>
+
+        <Tile Title="Letzter Sync" Class="span-third">
+            <strong>@syncStatus</strong>
+            <div class="muted">@syncDetails</div>
+        </Tile>
+    </div>
+</div>
+
+@code {
+    private string greeting = string.Empty;
+    private List<StoryItem> headlines = [];
+    private bool headlinesFailed;
+    private List<EventItem> today = [];
+    private List<EventItem> upcoming = [];
+    private List<QuoteItem> quotes = [];
+    private string sportSummary = "–";
+    private string sportDetails = string.Empty;
+    private string marketSource = string.Empty;
+    private string syncStatus = "Noch kein Sync";
+    private string syncDetails = string.Empty;
+    private bool isBusy;
+    private bool loaded;
+
+    protected override void OnInitialized()
+        => greeting = Greeting.For(TimeZoneInfo.ConvertTime(Clock.UtcNow, Clock.LocalTimeZone));
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (isBusy)
+        {
+            return;
+        }
+
+        isBusy = true;
+        StateHasChanged();
+        try
+        {
+            // Schlagzeilen parallel laden (Netzwerk), Rest der Kacheln wartet nicht darauf.
+            var headlinesTask = LoadHeadlinesAsync();
+
+            greeting = Greeting.For(TimeZoneInfo.ConvertTime(Clock.UtcNow, Clock.LocalTimeZone));
+            var todayRange = Digest.TodayRange();
+            var events = await Sync.GetEventsAsync(new DateRange(todayRange.StartUtc, todayRange.StartUtc.AddDays(7)));
+            today = events.Where(x => x.Event.Schedule.SortKeyUtc < todayRange.EndUtc).Select(x => EventItem.From(x.Calendar, x.Event, includeDate: false)).ToList();
+            upcoming = events.Where(x => x.Event.Schedule.SortKeyUtc >= todayRange.EndUtc).Take(5).Select(x => EventItem.From(x.Calendar, x.Event, includeDate: true)).ToList();
+            loaded = true;
+            StateHasChanged();
+
+            var week = await Activities.GetActivitiesAsync(Clock.UtcNow.AddDays(-7));
+            if (week.IsSuccess)
+            {
+                var km = week.Value.Sum(a => a.DistanceMeters) / 1000d;
+                var time = TimeSpan.FromSeconds(week.Value.Sum(a => a.MovingTime.TotalSeconds));
+                sportSummary = $"{km:0.0} km";
+                sportDetails = $"{week.Value.Count} Aktivitäten · {time:h\\:mm} h";
+            }
+
+            var result = await Markets.GetQuotesAsync(await Sync.GetWatchlistAsync());
+            if (result.IsSuccess)
+            {
+                quotes = result.Value.Select(QuoteItem.From).ToList();
+            }
+
+            marketSource = result.IsSuccess ? $"Quelle: {Markets.Name}" : $"Kurse nicht verfügbar: {result.Error.Message}";
+
+            var last = (await Sync.GetRecentRunsAsync(1)).FirstOrDefault();
+            if (last is not null)
+            {
+                syncStatus = $"{(last.DryRun ? "Dry-Run" : "Sync")} {last.StartedUtc.ToLocalTime():dd.MM. HH:mm} · {last.Status}";
+                syncDetails = $"{last.Created} neu · {last.Updated} aktualisiert · {last.Deleted} gelöscht · {last.Conflicts} Konflikte";
+            }
+
+            await headlinesTask;
+        }
+        finally
+        {
+            isBusy = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadHeadlinesAsync()
+    {
+        try
+        {
+            var stories = await News.GetStoriesAsync();
+            headlines = stories.Take(6).Select(s => StoryItem.From(s, News)).ToList();
+            headlinesFailed = false;
+        }
+        catch (HttpRequestException)
+        {
+            headlines = [];
+            headlinesFailed = true;
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+}

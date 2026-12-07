@@ -1,0 +1,178 @@
+@page "/sync"
+@using LifeDashboard.Core.Sync
+@inject SyncCoordinator Sync
+@inject ILogger<SyncPage> Logger
+
+<PageTitle>Sync · Life Dashboard</PageTitle>
+
+<div class="page narrow">
+    <h1 class="page-title">Synchronisieren</h1>
+
+    <Tile Title="Optionen">
+        <label class="switch-row">
+            <span>
+                <strong>Dry-Run (nur Vorschau)</strong>
+                <span class="muted block">Zeigt, was geändert würde, ohne etwas zu schreiben.</span>
+            </span>
+            <input type="checkbox" class="switch" @bind="dryRun" disabled="@isRunning" />
+        </label>
+        <label class="switch-row">
+            <span>
+                <strong>Löschungen ausführen</strong>
+                <span class="muted block">Aus: Löschungen werden nur vorgemerkt (Bestätigung aus dem Report).</span>
+            </span>
+            <input type="checkbox" class="switch" @bind="confirmDeletes" disabled="@isRunning" />
+        </label>
+        <button class="btn btn-primary btn-wide" @onclick="StartAsync" disabled="@isRunning">@(isRunning ? "Läuft …" : "Sync starten")</button>
+    </Tile>
+
+    <Tile Title="Fortschritt">
+        <progress class="progress" max="1" value="@progress.ToString(CultureInfo.InvariantCulture)"></progress>
+        <p>@summary</p>
+        <div class="counters">
+            <div><div class="big-number">@created</div><div class="muted">neu</div></div>
+            <div><div class="big-number">@updated</div><div class="muted">aktualisiert</div></div>
+            <div><div class="big-number">@deleted</div><div class="muted">gelöscht</div></div>
+            <div><div class="big-number">@conflicts</div><div class="muted">Konflikte</div></div>
+            <div><div class="big-number">@errors</div><div class="muted">Fehler</div></div>
+            <div><div class="big-number">@pendingDeletes</div><div class="muted">Löschung offen</div></div>
+        </div>
+    </Tile>
+
+    <Tile Title="Änderungen">
+        @if (actions.Count == 0)
+        {
+            <p class="muted">Noch keine Änderungen.</p>
+        }
+        <ul class="list">
+            @foreach (var a in actions)
+            {
+                <li class="row-2">
+                    <strong>@a.Kind</strong>
+                    <span>
+                        <span class="block">@a.Title</span>
+                        <span class="muted block">→ @a.Target</span>
+                        <span class="badge">@a.Reason</span>
+                    </span>
+                </li>
+            }
+        </ul>
+    </Tile>
+
+    <Tile Title="Verlauf (letzte 10 Läufe)">
+        @if (history.Count == 0)
+        {
+            <p class="muted">Noch keine Läufe.</p>
+        }
+        <ul class="list">
+            @foreach (var run in history)
+            {
+                <li class="row-3">
+                    <span class="muted">@run.When</span>
+                    <span><strong class="block">@run.Kind</strong><span class="badge">@run.Status</span></span>
+                    <span class="muted">@run.Summary</span>
+                </li>
+            }
+        </ul>
+    </Tile>
+
+    <Tile Title="Live-Log">
+        <pre class="log">@string.Join("\n", log)</pre>
+    </Tile>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "autostart")]
+    private bool AutoStart { get; set; }
+
+    private bool dryRun;
+    private bool confirmDeletes;
+    private bool isRunning;
+    private double progress;
+    private string summary = "Bereit. Tipp: zuerst als Dry-Run starten.";
+    private int created, updated, deleted, conflicts, errors, pendingDeletes;
+    private readonly List<string> log = [];
+    private List<SyncActionItem> actions = [];
+    private List<SyncRunItem> history = [];
+
+    protected override void OnInitialized() => dryRun = Sync.Settings.DryRunByDefault;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        await LoadHistoryAsync();
+        if (AutoStart)
+        {
+            await StartAsync();
+        }
+    }
+
+    private async Task StartAsync()
+    {
+        if (isRunning)
+        {
+            return;
+        }
+
+        isRunning = true;
+        log.Clear();
+        actions = [];
+        progress = 0;
+        StateHasChanged();
+        try
+        {
+            // Fortschritt kommt aus einem anderen Thread; InvokeAsync bringt ihn in die Oberfläche.
+            var reporter = new Progress<SyncProgress>(p => _ = InvokeAsync(() =>
+            {
+                progress = p.Fraction;
+                log.Add($"{DateTime.Now:HH:mm:ss}  {p.Message}");
+                StateHasChanged();
+            }));
+
+            var report = await Task.Run(() => Sync.RunAsync(dryRun, confirmDeletes, reporter));
+
+            created = report.Created;
+            updated = report.Updated;
+            deleted = report.Deleted;
+            conflicts = report.Conflicts;
+            errors = report.Errors;
+            pendingDeletes = report.PendingDeletes;
+            foreach (var line in report.Log.Where(l => l.Level != "Info"))
+            {
+                log.Add($"{line.Level}: {line.Message}");
+            }
+
+            actions = report.Actions
+                .Where(a => a.Kind != SyncActionKind.Unchanged)
+                .Select(a => new SyncActionItem(a.Kind.ToString(), a.Title, a.Target.Name, a.Reason ?? a.Error ?? string.Empty))
+                .ToList();
+
+            progress = 1;
+            summary = report.DryRun
+                ? "Dry-Run: Es wurde nichts geändert. Prüfe die Vorschau und starte dann den echten Sync."
+                : "Sync abgeschlossen.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Sync fehlgeschlagen");
+            summary = $"Fehler: {ex.Message}";
+            log.Add(ex.ToString());
+        }
+        finally
+        {
+            isRunning = false;
+            await LoadHistoryAsync();
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadHistoryAsync()
+    {
+        history = (await Sync.GetRecentRunsAsync(10)).Select(SyncRunItem.From).ToList();
+        StateHasChanged();
+    }
+}

@@ -27,6 +27,13 @@ public sealed record OAuthSettings(
     bool UsePkce,
     IReadOnlyDictionary<string, string> ExtraAuthorizeParameters);
 
+/// <summary>Eine laufende Login-Anfrage: Login-URL plus die Werte, die bei der Rückleitung geprüft bzw. mitgeschickt werden.</summary>
+/// <param name="AuthorizeUrl">Login-Seite des Anbieters inkl. Parameter.</param>
+/// <param name="RedirectUri">Rückleitungsadresse (muss beim Token-Tausch identisch sein).</param>
+/// <param name="State">Zufallswert gegen untergeschobene Antworten (CSRF).</param>
+/// <param name="CodeVerifier">PKCE-Verifier oder null.</param>
+public sealed record OAuthAuthorizationRequest(Uri AuthorizeUrl, Uri RedirectUri, string State, string? CodeVerifier);
+
 /// <summary>Gespeicherte Tokens (als JSON im sicheren Speicher).</summary>
 public sealed record OAuthTokens(string AccessToken, string? RefreshToken, DateTimeOffset ExpiresUtc, string? AccountName);
 
@@ -65,22 +72,45 @@ public sealed class OAuthSession(
         return _tokens is not null;
     }
 
-    /// <summary>Interaktiver Login im System-Browser.</summary>
+    /// <summary>Interaktiver Login im System-Browser (Desktop-App, Rückleitung auf 127.0.0.1).</summary>
     public async Task<Result<CalendarAccount>> SignInAsync(CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(settings.ClientId))
         {
-            return Result.Failure<CalendarAccount>(new Error("auth.config", $"{settings.Kind}: Client-ID fehlt (appsettings.Local.json, siehe docs/SETUP.md)."));
+            return Result.Failure<CalendarAccount>(MissingClientId());
         }
 
         var redirect = LoopbackBrowser.CreateRedirectUri(settings.Kind.ToString().ToLowerInvariant(), out var listener);
+        var request = CreateAuthorizationRequest(redirect);
+        var callback = await browser.AuthorizeAsync(request.AuthorizeUrl, listener, ct).ConfigureAwait(false);
+        if (callback.IsFailure)
+        {
+            return Result.Failure<CalendarAccount>(callback.Error);
+        }
+
+        return await CompleteSignInAsync(request, callback.Value, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Erster Schritt eines Logins über eine Web-Rückleitung: erzeugt State (CSRF-Schutz), ggf. PKCE-Verifier
+    /// und die Login-URL des Anbieters. Die Web-App leitet den Browser dorthin und merkt sich die Anfrage bis zur
+    /// Rückleitung (siehe <see cref="CompleteSignInAsync"/>).
+    /// </summary>
+    public Result<OAuthAuthorizationRequest> TryCreateAuthorizationRequest(Uri redirectUri)
+        => string.IsNullOrWhiteSpace(settings.ClientId)
+            ? Result.Failure<OAuthAuthorizationRequest>(MissingClientId())
+            : Result.Success(CreateAuthorizationRequest(redirectUri));
+
+    private OAuthAuthorizationRequest CreateAuthorizationRequest(Uri redirectUri)
+    {
+        ArgumentNullException.ThrowIfNull(redirectUri);
         var state = RandomToken(16);
         var verifier = settings.UsePkce ? RandomToken(48) : null;
 
         var query = new Dictionary<string, string>(settings.ExtraAuthorizeParameters)
         {
             ["client_id"] = settings.ClientId,
-            ["redirect_uri"] = redirect.ToString(),
+            ["redirect_uri"] = redirectUri.ToString(),
             ["response_type"] = "code",
             ["scope"] = settings.Scope,
             ["state"] = state,
@@ -92,20 +122,28 @@ public sealed class OAuthSession(
         }
 
         var authorizeUrl = new Uri($"{settings.AuthorizeEndpoint}?{string.Join('&', query.Select(kv => $"{Uri.EscapeDataString(kv.Key)}={Uri.EscapeDataString(kv.Value)}"))}");
-        var callback = await browser.AuthorizeAsync(authorizeUrl, listener, ct).ConfigureAwait(false);
-        if (callback.IsFailure)
-        {
-            return Result.Failure<CalendarAccount>(callback.Error);
-        }
+        return new OAuthAuthorizationRequest(authorizeUrl, redirectUri, state, verifier);
+    }
 
-        var parameters = callback.Value;
-        if (parameters.TryGetValue("error", out var error))
+    /// <summary>
+    /// Zweiter Schritt: prüft die Rückleitung des Anbieters (Fehler, State) und tauscht den Code gegen Tokens.
+    /// Die Tokens landen ausschließlich im <see cref="ISecureTokenStore"/>.
+    /// </summary>
+    public async Task<Result<CalendarAccount>> CompleteSignInAsync(
+        OAuthAuthorizationRequest request,
+        IReadOnlyDictionary<string, string> callbackParameters,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(callbackParameters);
+        if (callbackParameters.TryGetValue("error", out var error))
         {
             return Result.Failure<CalendarAccount>(new Error("auth.denied", $"{settings.Kind}: Anmeldung abgelehnt ({error})."));
         }
 
         // Schutz gegen untergeschobene Antworten (CSRF).
-        if (!parameters.TryGetValue("state", out var returnedState) || returnedState != state || !parameters.TryGetValue("code", out var code))
+        if (!callbackParameters.TryGetValue("state", out var returnedState) || returnedState != request.State
+            || !callbackParameters.TryGetValue("code", out var code) || string.IsNullOrEmpty(code))
         {
             return Result.Failure<CalendarAccount>(new Error("auth.state", $"{settings.Kind}: Ungültige Antwort vom Anmeldeserver."));
         }
@@ -114,7 +152,7 @@ public sealed class OAuthSession(
         {
             ["grant_type"] = "authorization_code",
             ["code"] = code,
-            ["redirect_uri"] = redirect.ToString(),
+            ["redirect_uri"] = request.RedirectUri.ToString(),
             ["client_id"] = settings.ClientId,
         };
         if (settings.ClientSecret is { Length: > 0 } secret)
@@ -122,9 +160,9 @@ public sealed class OAuthSession(
             form["client_secret"] = secret;
         }
 
-        if (verifier is not null)
+        if (request.CodeVerifier is not null)
         {
-            form["code_verifier"] = verifier;
+            form["code_verifier"] = request.CodeVerifier;
         }
 
         var tokens = await RequestTokensAsync(form, previousRefreshToken: null, ct).ConfigureAwait(false);
@@ -142,6 +180,8 @@ public sealed class OAuthSession(
         await SaveAsync(token).ConfigureAwait(false);
         return Result.Success(Account!);
     }
+
+    private Error MissingClientId() => new("auth.config", $"{settings.Kind}: Client-ID fehlt (Konfiguration, siehe docs/SETUP.md).");
 
     public async Task SignOutAsync()
     {

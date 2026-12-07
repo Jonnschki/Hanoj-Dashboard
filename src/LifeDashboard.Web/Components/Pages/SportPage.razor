@@ -1,0 +1,52 @@
+@page "/sport"
+@inject IActivityProvider Activities
+@inject IClock Clock
+
+<PageTitle>Sport · Life Dashboard</PageTitle>
+
+<div class="page narrow">
+    <h1 class="page-title">Sport</h1>
+    <p class="muted">@summary</p>
+
+    @if (items is { Count: 0 })
+    {
+        <p class="muted">Keine Aktivitäten.</p>
+    }
+    <div class="stack">
+        @foreach (var a in items ?? [])
+        {
+            <Tile>
+                <strong class="block">@a.Title</strong>
+                <span class="muted block">@a.Details</span>
+                <span class="muted small">@a.When</span>
+            </Tile>
+        }
+    </div>
+</div>
+
+@code {
+    private List<ActivityItem>? items;
+    private string summary = "Lädt …";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        var result = await Activities.GetActivitiesAsync(Clock.UtcNow.AddDays(-30));
+        if (result.IsFailure)
+        {
+            items = [];
+            summary = result.Error.Message;
+        }
+        else
+        {
+            items = result.Value.OrderByDescending(a => a.StartUtc).Select(ActivityItem.From).ToList();
+            summary = $"{result.Value.Count} Aktivitäten · {result.Value.Sum(a => a.DistanceMeters) / 1000d:0.0} km in 30 Tagen";
+        }
+
+        StateHasChanged();
+    }
+}

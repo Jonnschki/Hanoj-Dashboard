@@ -42,5 +42,7 @@
     <PackageVersion Include="NSubstitute" Version="5.3.0" />
     <!-- Bewusst 7.x: FluentAssertions ab v8 steht unter kommerzieller Lizenz (Xceed). 7.x ist Apache-2.0. -->
     <PackageVersion Include="FluentAssertions" Version="7.2.0" />
+    <!-- Integrationstests der Web-App (MIT). Version passend zur ASP.NET-Core-Laufzeit 10.0.x. -->
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.14" />
   </ItemGroup>
 </Project>

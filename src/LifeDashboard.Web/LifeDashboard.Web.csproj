@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    Web-Version des Life Dashboards (Blazor, Interactive Server) für den eigenen Server.
+    Nutzt Core und Infrastructure unverändert; die gemeinsamen App-Dienste (Sync, News, Digest) werden aus der
+    MAUI-App verlinkt, damit beide Oberflächen dieselbe Logik haben.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>LifeDashboard.Web</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LifeDashboard.Infrastructure\LifeDashboard.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Label="Gemeinsame Dienste aus der MAUI-App (plattformunabhängig)">
+    <Compile Include="..\LifeDashboard.App\Services\SyncCoordinator.cs" Link="Shared\SyncCoordinator.cs" />
+    <Compile Include="..\LifeDashboard.App\Services\NewsCoordinator.cs" Link="Shared\NewsCoordinator.cs" />
+    <Compile Include="..\LifeDashboard.App\Services\DigestService.cs" Link="Shared\DigestService.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LifeDashboard.Web.Tests" />
+  </ItemGroup>
+</Project>

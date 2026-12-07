@@ -1,0 +1,118 @@
+@page "/news"
+@implements IDisposable
+@inject NewsCoordinator News
+
+<PageTitle>News · Life Dashboard</PageTitle>
+
+<div class="page narrow">
+    <h1 class="page-title">Schlagzeilen</h1>
+
+    <div class="filters">
+        <select class="input" aria-label="Thema" @bind="categoryIndex" @bind:after="LoadAsync">
+            @for (var i = 0; i < Categories.Length; i++)
+            {
+                <option value="@i">@Categories[i].Label</option>
+            }
+        </select>
+        <select class="input" aria-label="Region" @bind="regionIndex" @bind:after="LoadAsync">
+            @for (var i = 0; i < Regions.Length; i++)
+            {
+                <option value="@i">@Regions[i].Label</option>
+            }
+        </select>
+    </div>
+    <p class="muted small">Sortiert nach Relevanz: je mehr Zeitungen berichten und je aktueller, desto weiter oben. Aktualisiert sich alle 5 Minuten.</p>
+    <p class="muted small">@(isBusy ? "Lädt …" : status)</p>
+
+    @if (stories.Count == 0 && !isBusy)
+    {
+        <p class="muted">Keine Schlagzeilen geladen.</p>
+    }
+    <div class="stack">
+        @foreach (var story in stories)
+        {
+            <a class="tile story-tile" href="@story.Link" target="_blank" rel="noopener noreferrer">
+                <strong>@story.Title</strong>
+                @if (story.HasSummary)
+                {
+                    <span class="summary">@story.Summary</span>
+                }
+                <span class="meta">
+                    <span class="muted small">@story.Meta</span>
+                    @if (story.HasOtherSources)
+                    {
+                        <span class="badge">@story.OtherSources</span>
+                    }
+                </span>
+            </a>
+        }
+    </div>
+</div>
+
+@code {
+    private static readonly FilterOption<NewsCategory>[] Categories =
+    [
+        new("Alle Themen", null),
+        new("Politik", NewsCategory.Politics),
+        new("Welt & Geopolitik", NewsCategory.World),
+        new("Wirtschaft", NewsCategory.Economy),
+    ];
+
+    private static readonly FilterOption<NewsRegion>[] Regions =
+    [
+        new("Alle Regionen", null),
+        new("Österreich", NewsRegion.Austria),
+        new("Deutschland", NewsRegion.Germany),
+        new("Europa", NewsRegion.Europe),
+        new("International", NewsRegion.International),
+    ];
+
+    private int categoryIndex;
+    private int regionIndex;
+    private List<StoryItem> stories = [];
+    private string status = string.Empty;
+    private bool isBusy;
+    private Timer? timer;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        // Auto-Aktualisierung alle 5 Minuten, solange die Seite offen ist.
+        timer = new Timer(_ => _ = InvokeAsync(LoadAsync), null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (isBusy)
+        {
+            return;
+        }
+
+        isBusy = true;
+        StateHasChanged();
+        try
+        {
+            var result = await News.GetStoriesAsync(Categories[categoryIndex].Value, Regions[regionIndex].Value);
+            stories = result.Take(40).Select(s => StoryItem.From(s, News)).ToList();
+            var failed = News.Last?.FailedSources ?? [];
+            status = $"Stand {DateTime.Now:HH:mm} · {stories.Count} wichtigste Geschichten aus {News.Last?.Items.Count ?? 0} Meldungen"
+                + (failed.Count > 0 ? $" · nicht erreichbar: {string.Join(", ", failed)}" : string.Empty);
+        }
+        catch (HttpRequestException)
+        {
+            status = "Keine Verbindung. Bitte später erneut versuchen.";
+        }
+        finally
+        {
+            isBusy = false;
+            StateHasChanged();
+        }
+    }
+
+    public void Dispose() => timer?.Dispose();
+}

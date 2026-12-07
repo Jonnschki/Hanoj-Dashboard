@@ -1,0 +1,17 @@
+**/bin/
+**/obj/
+**/TestResults/
+.git/
+.github/
+.vs/
+.vscode/
+.idea/
+.env
+backups/
+**/appsettings.Local.json
+**/*.db
+**/*.db3
+**/*.db3-*
+tests/
+docs/
+scripts/
