@@ -11,17 +11,3 @@ public sealed class UnsupportedUrlLauncher : IUrlLauncher
     public Task OpenAsync(Uri url, CancellationToken cancellationToken = default)
         => throw new NotSupportedException("Die Web-App öffnet keinen System-Browser. Konten über /konten/{anbieter}/verbinden verbinden.");
 }
-
-/// <summary>
-/// Benachrichtigungen gibt es in der ersten Web-Version nicht (Entscheidung: Digest steht auf seiner Seite).
-/// </summary>
-public sealed class NoNotificationService : INotificationService
-{
-    public Task<bool> EnsurePermissionAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
-
-    public Task ShowAsync(string title, string body, CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-    public Task ScheduleDailyAsync(TimeOnly localTime, string title, string body, CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-    public Task CancelDailyAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-}

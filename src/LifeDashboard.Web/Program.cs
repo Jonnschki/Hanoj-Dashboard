@@ -7,6 +7,7 @@ using LifeDashboard.Web.Accounts;
 using LifeDashboard.Web.Components;
 using LifeDashboard.Web.Export;
 using LifeDashboard.Web.Platform;
+using LifeDashboard.Web.Push;
 using LifeDashboard.Web.Security;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -53,7 +54,11 @@ builder.Services.AddDataProtection()
 builder.Services.AddLifeDashboard(builder.Configuration, Path.Combine(dataDirectory, "lifedashboard.db3"), SignInMode.Web);
 builder.Services.AddSingleton<ISecureTokenStore>(sp => new FileSecureTokenStore(sp.GetRequiredService<IDataProtectionProvider>(), Path.Combine(dataDirectory, "secrets.dat")));
 builder.Services.AddSingleton<IUrlLauncher, UnsupportedUrlLauncher>();
-builder.Services.AddSingleton<INotificationService, NoNotificationService>();
+
+// Push-Benachrichtigungen an die Geräte (Home-Bildschirm-App, Browser). Abos und VAPID-Schlüssel in secrets.dat.
+builder.Services.AddSingleton<PushSubscriptionStore>();
+builder.Services.AddHttpClient<WebPushSender>(client => client.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddTransient<INotificationService, WebPushNotificationService>();
 
 // Gemeinsame App-Dienste (aus LifeDashboard.App verlinkt). Ein Benutzer → Singletons wie in der App.
 builder.Services.AddSingleton<SyncCoordinator>();
@@ -129,6 +134,7 @@ app.MapPost("/abmelden", async (HttpContext context) =>
 });
 app.MapAccountLinks();
 app.MapExports();
+app.MapPush();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 // SQLite-Migrationen beim Start ausführen (wie in der App beim ersten Zugriff), damit Fehler sofort sichtbar sind.

@@ -1,13 +1,25 @@
 {
+  "id": "/",
   "name": "Life Dashboard",
   "short_name": "Dashboard",
+  "description": "Termine, Nachrichten, Sport und Digest an einem Ort.",
   "lang": "de-AT",
+  "dir": "ltr",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#F4F6FA",
   "theme_color": "#1F6FEB",
   "icons": [
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" },
-    { "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+    { "src": "app-icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "app-icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "app-icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "shortcuts": [
+    { "name": "Digest", "url": "/digest", "icons": [{ "src": "app-icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "News", "url": "/news", "icons": [{ "src": "app-icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Sync", "url": "/sync", "icons": [{ "src": "app-icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }
