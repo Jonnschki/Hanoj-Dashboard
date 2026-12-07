@@ -159,12 +159,24 @@ Rückleitungsadressen (bei den Anbietern eintragen):
 |---|---|---|
 | Microsoft 365 | entra.microsoft.com → App-Registrierungen → (bestehende App) → Authentifizierung | Plattform **„Web“** hinzufügen, Umleitungs-URI `https://dashboard.tailnet-name.ts.net/konten/microsoft/callback`. Unter *Zertifikate & Geheimnisse* einen **geheimen Clientschlüssel** anlegen → `MICROSOFT_CLIENT_SECRET`. Client-ID → `MICROSOFT_CLIENT_ID`, Verzeichnis-ID → `MICROSOFT_TENANT_ID` |
 | Google | console.cloud.google.com → APIs & Dienste → Anmeldedaten | Neuen OAuth-Client vom Typ **„Webanwendung“** anlegen (der Desktop-Client der App funktioniert hier nicht), autorisierte Weiterleitungs-URI `https://dashboard.tailnet-name.ts.net/konten/google/callback` → `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-| Strava | strava.com/settings/api | *Authorization Callback Domain* auf `dashboard.tailnet-name.ts.net` ändern (Strava prüft nur die Domain; `localhost` für die Windows-App bleibt laut Strava immer erlaubt) → `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` |
+| Strava | strava.com/settings/api | *Authorization Callback Domain* auf `dashboard.tailnet-name.ts.net` ändern (Strava prüft nur die Domain; `localhost` für die Windows-App bleibt laut Strava immer erlaubt) → Client-ID und Client-Secret unter *Einstellungen → Strava & Sport* speichern (verschlüsselt in `secrets.dat`, ersetzt `STRAVA_CLIENT_ID`/`STRAVA_CLIENT_SECRET` aus der `.env`) |
 
 Nach dem Ändern der `.env`: `docker compose up -d app`.
 
 > Noch nicht gegen die echten Anbieter getestet (wie bei der App: Abläufe sind mit simulierten Servern getestet).
 > Falls Google die `ts.net`-Adresse ablehnt, steht die Meldung direkt in der Google-Konsole beim Speichern der URI.
+
+### Strava, Hevy und Auswertungen
+- Aktivitäten werden alle 30 Minuten abgeglichen und in der Datenbank gespeichert (Tabelle `Activity`; beim ersten Mal
+  12 Monate zurück). Seiten und Digest lesen aus diesem Speicher, nicht direkt aus Strava.
+- **Hevy**: Die Strava-API liefert Sätze und Wiederholungen nicht strukturiert. Gelesen wird deshalb die Beschreibung,
+  die Hevy beim Teilen zu Strava schreibt (`Set 1: 80 kg x 8` u. ä., auch lbs, Aufwärmsätze, Zeit-Sätze). Dafür braucht
+  es je Krafttraining eine Detailabfrage; höchstens 40 pro Abgleich (Strava-Limit 100 Anfragen / 15 Minuten).
+  Erkennt der Parser nichts, zeigt die Sport-Seite den Originaltext.
+- Sport-Seite: Wochenziel und Serie (Ziel unter Einstellungen), Ausdauer je Sportart (7 Tage / 4 Wochen / 12 Monate,
+  Pace bzw. km/h, Höhenmeter), Krafttraining (Volumen je Woche, Bestwerte mit geschätztem 1RM nach Epley).
+- Digest: Zeile „Sport: 2/3 diese Woche · Serie 4 Wo. · zuletzt …“.
+- Trennen des Strava-Kontos löscht die gespeicherten Aktivitäten.
 
 ## Betrieb
 

@@ -2,6 +2,7 @@ using System.Text;
 using LifeDashboard.Core.Abstractions;
 using LifeDashboard.Core.Digest;
 using LifeDashboard.Core.Domain;
+using LifeDashboard.Core.Sport;
 using Microsoft.Extensions.Logging;
 
 namespace LifeDashboard.App.Services;
@@ -13,6 +14,9 @@ public sealed record DigestContent(
     IReadOnlyList<NewsStory> Headlines,
     string MarketSource)
 {
+    /// <summary>Sportzeile (Wochenziel, Serie, letzte Einheit), null ohne Aktivitäten.</summary>
+    public string? SportLine { get; init; }
+
     /// <summary>Text für die Benachrichtigung.</summary>
     public string NotificationText => Digest.ToNotificationText() + (Headlines.Count > 0 ? $" · Top: {Headlines[0].Headline.Title}" : string.Empty);
 
@@ -33,13 +37,19 @@ public sealed record DigestContent(
                 sb.Append("Keine neuen Schlagzeilen aus deiner Auswahl.\n");
             }
 
-            return sb.Append(Digest.ToNotificationText()).ToString();
+            sb.Append(Digest.ToNotificationText());
+            if (SportLine is not null)
+            {
+                sb.Append('\n').Append(SportLine);
+            }
+
+            return sb.ToString();
         }
     }
 }
 
 /// <summary>Stellt den Digest zusammen (für Digest-Seite und Zeitplaner). Netzwerkfehler führen zu einem Digest ohne den jeweiligen Teil.</summary>
-public sealed class DigestService(SyncCoordinator sync, DailyDigestBuilder builder, IMarketDataProvider markets, NewsCoordinator news, ILogger<DigestService> logger)
+public sealed class DigestService(SyncCoordinator sync, DailyDigestBuilder builder, IMarketDataProvider markets, NewsCoordinator news, IActivityProvider activities, IClock clock, ILogger<DigestService> logger)
 {
     public Task<DigestContent> BuildAsync(CancellationToken ct = default) => BuildAsync([], ct);
 
@@ -69,6 +79,17 @@ public sealed class DigestService(SyncCoordinator sync, DailyDigestBuilder build
 
         var digest = builder.Build(events.Select(e => e.Event), quotes.IsSuccess ? quotes.Value : [], markets.Name);
         var todays = events.Where(e => digest.TodaysEvents.Contains(e.Event)).ToList();
-        return new DigestContent(digest, todays, headlines, quotes.IsSuccess ? markets.Name : "Kurse nicht verfügbar");
+        string? sportLine = null;
+        try
+        {
+            var sport = await activities.GetActivitiesAsync(clock.UtcNow.AddDays(-365), ct);
+            sportLine = sport.IsSuccess ? SportAnalysis.DigestLine(sport.Value, clock.UtcNow, clock.LocalTimeZone, settings.SportWeeklyGoal) : null;
+        }
+        catch (HttpRequestException ex)
+        {
+            logger.LogInformation("Digest ohne Sport: {Error}", ex.HttpRequestError);
+        }
+
+        return new DigestContent(digest, todays, headlines, quotes.IsSuccess ? markets.Name : "Kurse nicht verfügbar") { SportLine = sportLine };
     }
 }

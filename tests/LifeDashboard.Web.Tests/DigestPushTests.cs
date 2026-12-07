@@ -101,6 +101,7 @@ public sealed class DigestPushTests : IDisposable
         push.GetProperty("url").GetString().Should().Be("/digest");
         var body = push.GetProperty("body").GetString();
         body.Should().Contain("Fed senkt Zinsen (Bloomberg)").And.NotContain("Ölpreis", "nur eine Schlagzeile gewünscht").And.NotContain("ORF");
+        body.Should().Contain("Sport: ", "Demo-Aktivitäten ergeben eine Sportzeile");
     }
 
     [Fact]

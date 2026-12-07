@@ -134,6 +134,32 @@ public sealed class WebAppTests(DashboardFactory factory) : IClassFixture<Dashbo
         (await dashboard.Content.ReadAsStringAsync()).Should().Contain("Aktualisieren");
     }
 
+    [Theory]
+    [InlineData("/sport", "Sport")]
+    [InlineData("/einstellungen", "Strava &amp; Sport")]
+    [InlineData("/digest", "Daily Digest")]
+    public async Task Pages_render_for_signed_in_user(string path, string expected)
+    {
+        var client = await factory.SignedInClientAsync();
+
+        var response = await client.GetAsync(path);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await response.Content.ReadAsStringAsync()).Should().Contain(expected);
+    }
+
+    [Fact]
+    public async Task Strava_credentials_from_settings_are_used_for_connecting()
+    {
+        await factory.Services.GetRequiredService<LifeDashboard.Infrastructure.Strava.StravaCredentialStore>().SaveAsync("424242", new string('c', 40));
+        var client = await factory.SignedInClientAsync();
+
+        var response = await client.GetAsync("/konten/strava/verbinden");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        response.Headers.Location!.ToString().Should().StartWith("https://www.strava.com/oauth/authorize").And.Contain("client_id=424242");
+    }
+
     [Fact]
     public async Task Export_downloads_a_file()
     {

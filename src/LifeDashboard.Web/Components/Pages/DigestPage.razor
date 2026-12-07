@@ -33,6 +33,13 @@
         </ul>
     </Tile>
 
+    @if (!string.IsNullOrEmpty(sportLine))
+    {
+        <Tile Title="Sport">
+            <a href="sport">@sportLine</a>
+        </Tile>
+    }
+
     <Tile Title="Heute">
         @if (events.Count == 0)
         {
@@ -74,6 +81,7 @@
     private List<QuoteItem> quotes = [];
     private string headline = string.Empty;
     private string status = string.Empty;
+    private string? sportLine;
     private bool isBusy;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -96,6 +104,7 @@
             headlines = content.Headlines.Select(s => StoryItem.From(s, News)).ToList();
             headline = content.NotificationText;
             status = $"Märkte: {content.MarketSource}";
+            sportLine = content.SportLine;
         }
         finally
         {

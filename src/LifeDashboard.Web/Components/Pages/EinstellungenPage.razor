@@ -6,6 +6,7 @@
 @inject SyncCoordinator Sync
 @inject IEnumerable<IAccountConnector> Connectors
 @inject IOptions<MarketDataOptions> MarketOptions
+@inject LifeDashboard.Infrastructure.Persistence.SqliteActivityStore ActivityStore
 
 <PageTitle>Einstellungen · Life Dashboard</PageTitle>
 
@@ -43,6 +44,8 @@
     <PushSettings />
 
     <DigestSettings />
+
+    <StravaSettings />
 
     <Tile Title="Kalender für die Spiegelung">
         @if (calendars.Count == 0)
@@ -261,6 +264,11 @@
     private async Task DisconnectAsync(AccountItem item)
     {
         await item.Connector.DisconnectAsync();
+        if (item.Connector.Kind == ProviderKind.Strava)
+        {
+            await ActivityStore.ClearAsync(); // gespeicherte Aktivitäten gehören zum getrennten Konto
+        }
+
         Sync.InvalidateCalendars(); // entfernte Kalender sofort aus Auswahl, Dashboard und Sync nehmen
         await LoadAsync();
         status = $"{AccountLinkEndpoints.Label(item.Connector.Kind)} getrennt.";
