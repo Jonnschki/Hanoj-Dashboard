@@ -50,10 +50,20 @@ public sealed class OAuthSession(
     ILogger<OAuthSession> logger) : IAccessTokenSource
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
+    private OAuthSettings _settings = settings;
     private OAuthTokens? _tokens;
     private bool _loaded;
 
-    public ProviderKind Kind => settings.Kind;
+    public ProviderKind Kind => _settings.Kind;
+
+    /// <summary>Ist eine Client-ID hinterlegt (Konfiguration oder Einstellungen)?</summary>
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(_settings.ClientId);
+
+    /// <summary>
+    /// Eigene App-Zugangsdaten des Nutzers (z. B. Strava-API-App aus den Einstellungen) statt der Konfiguration.
+    /// Bestehende Tokens bleiben gültig; sie gehören zur App, mit der sie ausgestellt wurden.
+    /// </summary>
+    public void UseCredentials(string clientId, string? clientSecret) => _settings = _settings with { ClientId = clientId, ClientSecret = clientSecret };
 
     /// <summary>Ermittelt nach dem Login den Kontonamen (z. B. E-Mail). Optional.</summary>
     public Func<string, CancellationToken, Task<string?>>? ResolveAccountName { get; init; }
@@ -62,9 +72,9 @@ public sealed class OAuthSession(
     public Func<JsonElement, string?>? AccountNameFromTokenResponse { get; init; }
 
     public CalendarAccount? Account => _tokens is null ? null
-        : new CalendarAccount(settings.Kind.ToString().ToLowerInvariant(), settings.Kind, _tokens.AccountName ?? settings.Kind.ToString(), _tokens.AccountName);
+        : new CalendarAccount(_settings.Kind.ToString().ToLowerInvariant(), _settings.Kind, _tokens.AccountName ?? _settings.Kind.ToString(), _tokens.AccountName);
 
-    private string StoreKey => $"oauth:{settings.Kind}";
+    private string StoreKey => $"oauth:{_settings.Kind}";
 
     public async Task<bool> IsConnectedAsync()
     {
@@ -75,12 +85,12 @@ public sealed class OAuthSession(
     /// <summary>Interaktiver Login im System-Browser (Desktop-App, Rückleitung auf 127.0.0.1).</summary>
     public async Task<Result<CalendarAccount>> SignInAsync(CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(settings.ClientId))
+        if (string.IsNullOrWhiteSpace(_settings.ClientId))
         {
             return Result.Failure<CalendarAccount>(MissingClientId());
         }
 
-        var redirect = LoopbackBrowser.CreateRedirectUri(settings.Kind.ToString().ToLowerInvariant(), out var listener);
+        var redirect = LoopbackBrowser.CreateRedirectUri(_settings.Kind.ToString().ToLowerInvariant(), out var listener);
         var request = CreateAuthorizationRequest(redirect);
         var callback = await browser.AuthorizeAsync(request.AuthorizeUrl, listener, ct).ConfigureAwait(false);
         if (callback.IsFailure)
@@ -97,7 +107,7 @@ public sealed class OAuthSession(
     /// Rückleitung (siehe <see cref="CompleteSignInAsync"/>).
     /// </summary>
     public Result<OAuthAuthorizationRequest> TryCreateAuthorizationRequest(Uri redirectUri)
-        => string.IsNullOrWhiteSpace(settings.ClientId)
+        => string.IsNullOrWhiteSpace(_settings.ClientId)
             ? Result.Failure<OAuthAuthorizationRequest>(MissingClientId())
             : Result.Success(CreateAuthorizationRequest(redirectUri));
 
@@ -105,14 +115,14 @@ public sealed class OAuthSession(
     {
         ArgumentNullException.ThrowIfNull(redirectUri);
         var state = RandomToken(16);
-        var verifier = settings.UsePkce ? RandomToken(48) : null;
+        var verifier = _settings.UsePkce ? RandomToken(48) : null;
 
-        var query = new Dictionary<string, string>(settings.ExtraAuthorizeParameters)
+        var query = new Dictionary<string, string>(_settings.ExtraAuthorizeParameters)
         {
-            ["client_id"] = settings.ClientId,
+            ["client_id"] = _settings.ClientId,
             ["redirect_uri"] = redirectUri.ToString(),
             ["response_type"] = "code",
-            ["scope"] = settings.Scope,
+            ["scope"] = _settings.Scope,
             ["state"] = state,
         };
         if (verifier is not null)
@@ -121,7 +131,7 @@ public sealed class OAuthSession(
             query["code_challenge_method"] = "S256";
         }
 
-        var authorizeUrl = new Uri($"{settings.AuthorizeEndpoint}?{string.Join('&', query.Select(kv => $"{Uri.EscapeDataString(kv.Key)}={Uri.EscapeDataString(kv.Value)}"))}");
+        var authorizeUrl = new Uri($"{_settings.AuthorizeEndpoint}?{string.Join('&', query.Select(kv => $"{Uri.EscapeDataString(kv.Key)}={Uri.EscapeDataString(kv.Value)}"))}");
         return new OAuthAuthorizationRequest(authorizeUrl, redirectUri, state, verifier);
     }
 
@@ -138,14 +148,14 @@ public sealed class OAuthSession(
         ArgumentNullException.ThrowIfNull(callbackParameters);
         if (callbackParameters.TryGetValue("error", out var error))
         {
-            return Result.Failure<CalendarAccount>(new Error("auth.denied", $"{settings.Kind}: Anmeldung abgelehnt ({error})."));
+            return Result.Failure<CalendarAccount>(new Error("auth.denied", $"{_settings.Kind}: Anmeldung abgelehnt ({error})."));
         }
 
         // Schutz gegen untergeschobene Antworten (CSRF).
         if (!callbackParameters.TryGetValue("state", out var returnedState) || returnedState != request.State
             || !callbackParameters.TryGetValue("code", out var code) || string.IsNullOrEmpty(code))
         {
-            return Result.Failure<CalendarAccount>(new Error("auth.state", $"{settings.Kind}: Ungültige Antwort vom Anmeldeserver."));
+            return Result.Failure<CalendarAccount>(new Error("auth.state", $"{_settings.Kind}: Ungültige Antwort vom Anmeldeserver."));
         }
 
         var form = new Dictionary<string, string>
@@ -153,9 +163,9 @@ public sealed class OAuthSession(
             ["grant_type"] = "authorization_code",
             ["code"] = code,
             ["redirect_uri"] = request.RedirectUri.ToString(),
-            ["client_id"] = settings.ClientId,
+            ["client_id"] = _settings.ClientId,
         };
-        if (settings.ClientSecret is { Length: > 0 } secret)
+        if (_settings.ClientSecret is { Length: > 0 } secret)
         {
             form["client_secret"] = secret;
         }
@@ -181,7 +191,7 @@ public sealed class OAuthSession(
         return Result.Success(Account!);
     }
 
-    private Error MissingClientId() => new("auth.config", $"{settings.Kind}: Client-ID fehlt (Konfiguration, siehe docs/SETUP.md).");
+    private Error MissingClientId() => new("auth.config", $"{_settings.Kind}: Client-ID fehlt (Konfiguration, siehe docs/SETUP.md).");
 
     public async Task SignOutAsync()
     {
@@ -198,7 +208,7 @@ public sealed class OAuthSession(
             await EnsureLoadedAsync().ConfigureAwait(false);
             if (_tokens is null)
             {
-                return Result.Failure<string>(Errors.NotConnected(settings.Kind.ToString()));
+                return Result.Failure<string>(Errors.NotConnected(_settings.Kind.ToString()));
             }
 
             if (_tokens.ExpiresUtc - clock.UtcNow > TimeSpan.FromMinutes(2))
@@ -208,16 +218,16 @@ public sealed class OAuthSession(
 
             if (_tokens.RefreshToken is null)
             {
-                return Result.Failure<string>(Errors.NotConnected(settings.Kind.ToString()));
+                return Result.Failure<string>(Errors.NotConnected(_settings.Kind.ToString()));
             }
 
             var form = new Dictionary<string, string>
             {
                 ["grant_type"] = "refresh_token",
                 ["refresh_token"] = _tokens.RefreshToken,
-                ["client_id"] = settings.ClientId,
+                ["client_id"] = _settings.ClientId,
             };
-            if (settings.ClientSecret is { Length: > 0 } secret)
+            if (_settings.ClientSecret is { Length: > 0 } secret)
             {
                 form["client_secret"] = secret;
             }
@@ -242,13 +252,13 @@ public sealed class OAuthSession(
         try
         {
             using var content = new FormUrlEncodedContent(form);
-            using var response = await http.PostAsync(settings.TokenEndpoint, content, ct).ConfigureAwait(false);
+            using var response = await http.PostAsync(_settings.TokenEndpoint, content, ct).ConfigureAwait(false);
             var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
                 // Antwort NICHT loggen (kann Tokens enthalten), nur den Status.
-                logger.LogWarning("{Provider}: Token-Anfrage fehlgeschlagen (HTTP {Status})", settings.Kind, (int)response.StatusCode);
-                return Result.Failure<OAuthTokens>(new Error("auth.not_connected", $"{settings.Kind}: Anmeldung abgelaufen oder widerrufen. Bitte in den Einstellungen neu verbinden."));
+                logger.LogWarning("{Provider}: Token-Anfrage fehlgeschlagen (HTTP {Status})", _settings.Kind, (int)response.StatusCode);
+                return Result.Failure<OAuthTokens>(new Error("auth.not_connected", $"{_settings.Kind}: Anmeldung abgelaufen oder widerrufen. Bitte in den Einstellungen neu verbinden."));
             }
 
             using var json = JsonDocument.Parse(body);
@@ -262,8 +272,8 @@ public sealed class OAuthSession(
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException)
         {
-            logger.LogWarning("{Provider}: Token-Anfrage nicht möglich ({Type})", settings.Kind, ex.GetType().Name);
-            return Result.Failure<OAuthTokens>(Errors.ProviderFailure(settings.Kind.ToString(), "Anmeldeserver nicht erreichbar."));
+            logger.LogWarning("{Provider}: Token-Anfrage nicht möglich ({Type})", _settings.Kind, ex.GetType().Name);
+            return Result.Failure<OAuthTokens>(Errors.ProviderFailure(_settings.Kind.ToString(), "Anmeldeserver nicht erreichbar."));
         }
     }
 

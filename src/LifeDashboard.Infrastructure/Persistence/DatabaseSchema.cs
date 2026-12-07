@@ -53,6 +53,23 @@ public static class DatabaseSchema
             )
             """,
         ],
+
+        // Version 2: lokaler Speicher der Sportaktivitäten (Strava), damit Auswertungen ohne API-Anfragen laufen.
+        // Json = SportActivity; DetailsLoaded = Beschreibung (Hevy-Sätze) schon per Detailabfrage geholt.
+        [
+            """
+            CREATE TABLE Activity (
+                Id             TEXT    NOT NULL,
+                Provider       TEXT    NOT NULL,
+                StartUtcTicks  INTEGER NOT NULL,
+                SportType      TEXT    NOT NULL,
+                DetailsLoaded  INTEGER NOT NULL,
+                Json           TEXT    NOT NULL,
+                PRIMARY KEY (Provider, Id)
+            )
+            """,
+            "CREATE INDEX IX_Activity_Start ON Activity (StartUtcTicks DESC)",
+        ],
     ];
 
     /// <summary>Aktuelle Zielversion.</summary>
