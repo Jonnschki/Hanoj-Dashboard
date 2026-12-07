@@ -61,3 +61,13 @@ dotnet build src/LifeDashboard.App -p:EnableIos=true                       # iOS
 - In-Memory-Fakes (Tests/Demo): `src/LifeDashboard.Core/InMemory/`
 - DI-Registrierung: `src/LifeDashboard.Infrastructure/ServiceCollectionExtensions.cs`, `src/LifeDashboard.App/MauiProgram.cs`
 - Roadmap und Phasenstatus: `docs/ROADMAP.md`
+
+## Web-Version (`src/LifeDashboard.Web`, siehe docs/WEB.md)
+- Blazor (Interactive Server), nutzt Core/Infrastructure mit `SignInMode.Web`. `SyncCoordinator`, `NewsCoordinator`
+  und `DigestService` sind aus `src/LifeDashboard.App/Services/` **verlinkt** (keine MAUI-Typen in diese Dateien!).
+- Seiten unter `Components/Pages`, Anzeigemodelle in `Display/DisplayModels.cs` (wie `App/ViewModels/DisplayModels.cs`).
+  Neue Funktionen der App möglichst in beiden Oberflächen nachziehen.
+- Jede Seite und jeder Endpunkt verlangt Login (Fallback-Policy); Ausnahmen nur bewusst mit `[AllowAnonymous]`.
+- Tokens über `FileSecureTokenStore` (verschlüsselt, Data Protection), nie in SQLite oder Logs.
+- Betrieb: `docker-compose.yml`, `Dockerfile`, `deploy/` (Caddy auf 8443, Backup, Skripte). `.sh`-Dateien mit LF.
+- Das Repo ist öffentlich: keine echten IP-Adressen, Tailscale-Namen oder Benutzernamen committen (Platzhalter).

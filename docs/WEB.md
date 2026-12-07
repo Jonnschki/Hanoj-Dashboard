@@ -1,0 +1,193 @@
+# Web-Version (eigener Server)
+
+Die Web-Version (`src/LifeDashboard.Web`) ist das Life Dashboard als Webseite: dieselben Seiten wie in der App
+(Dashboard, News, Sync, Kalender, Sport, Digest, Einstellungen), dieselbe Logik aus Core und Infrastructure.
+Sie läuft auf dem Büro-Serverlaptop neben der Gutachten-App, aber **völlig getrennt** davon: eigener Docker-Stack,
+eigenes Netz, eigene Volumes, eigene `.env`, eigener HTTPS-Proxy auf **Port 8443**.
+
+| Wo | Adresse |
+|---|---|
+| Im Büro | `https://192.168.0.10:8443` oder `https://server.local:8443` |
+| Unterwegs (Tailscale) | `https://server.tailnet-name.ts.net:8443` |
+| Lokal (Docker Desktop) | `https://localhost:8443` bzw. ohne Proxy `http://localhost:8090` |
+
+> Das Repo ist öffentlich, deshalb stehen hier **Platzhalter**: `192.168.0.10` (LAN-IP des Servers), `server.local`
+> (Name im LAN), `server.tailnet-name.ts.net` (Tailscale-Name, `tailscale status` zeigt ihn) und `benutzer` (SSH-Benutzer).
+> Beim Einrichten die echten Werte einsetzen; sie landen nur in der `.env` auf dem Server.
+
+## Was anders ist als in der App
+
+| Thema | App (Windows/iPhone) | Web |
+|---|---|---|
+| Anmeldung an der App | keine (eigenes Gerät) | ein Benutzer mit Passwort; nach 5 Fehlversuchen 15 Minuten gesperrt |
+| Konten verbinden | System-Browser, Rückleitung auf `127.0.0.1` | Rückleitung an die feste Adresse `PUBLIC_BASE_URL` (Tailscale-Name) |
+| Microsoft-Login | MSAL | gleicher OAuth-Ablauf wie Google/Strava (App-Registrierung Plattform „Web“ + Clientschlüssel) |
+| Tokens, ICS-Links | SecureStorage (Credential Locker/Keychain) | verschlüsselt in `/data/secrets.dat` (ASP.NET Data Protection), Schlüssel in `/data/keys` |
+| Datenbank | SQLite im App-Ordner | dieselbe SQLite-Datei im Volume `app-data` (`/data/lifedashboard.db3`) |
+| Export | Dateidialog | Download im Browser |
+| Digest-Benachrichtigung | Windows-Benachrichtigung | gibt es nicht; der Digest steht auf seiner Seite |
+| Sync | auf Knopfdruck | auf Knopfdruck (gleich) |
+
+**Nur einer synchronisiert.** App und Web haben getrennte Ledger. Laufen beide, entstehen doppelte Spiegelungen.
+Seit die Web-Version läuft, in der Windows-App **nicht mehr** „Aktualisieren“ drücken.
+
+## Lokal ausprobieren (Windows, Docker Desktop)
+
+```powershell
+Copy-Item .env.example .env
+docker compose up -d --build --wait
+```
+
+Passwort setzen (Windows). Das Passwort wird über die Standardeingabe übergeben, nicht als Argument. Windows PowerShell 5 gibt Umlaute dabei falsch weiter, für den lokalen Test also ein Passwort ohne Umlaute nehmen (auf dem Server erledigt das `deploy/set-password.sh`):
+
+```powershell
+"mein-langes-passwort" | docker compose run --rm --no-deps -T app --hash-password
+```
+
+Die ausgegebene Zeile `pbkdf2-sha256:…` in der `.env` bei `DASHBOARD_PASSWORD_HASH=` eintragen, dann:
+
+```powershell
+docker compose up -d app
+```
+
+Für einen Test ohne echte Konten `DEMO_MODE=true` in die `.env` schreiben.
+
+Entwickeln ohne Docker: `dotnet run --project src/LifeDashboard.Web` mit Umgebungsvariablen
+`Auth__PasswordHash`, `App__UseDemoData=true` und `Web__DataDirectory` (sonst `src/LifeDashboard.Web/data`).
+
+## Einrichtung auf dem Server
+
+Voraussetzungen: Docker und Git sind vom Gutachten-Stack schon da, Tailscale läuft. Alle Befehle per SSH auf dem Server.
+
+**Wichtig: Nie beide Apps gleichzeitig bauen** (8 GB RAM). Erst das Gutachten-Update fertig laufen lassen, dann
+dieses (und umgekehrt).
+
+1. **Repo holen**
+   ```bash
+   sudo mkdir -p /opt/dashboard && sudo chown "$USER": /opt/dashboard
+   git clone https://github.com/Jonnschki/Hanoj-Dashboard.git /opt/dashboard
+   cd /opt/dashboard
+   ```
+2. **`.env` anlegen** (Adressen des Servers und feste Login-Adresse):
+   ```bash
+   ./deploy/setup-env.sh "192.168.0.10, server.local, server.tailnet-name.ts.net" https://server.tailnet-name.ts.net:8443
+   sudo mkdir -p /srv/dashboard-backup
+   ```
+3. **App-Registrierungen** eintragen (`nano .env`, siehe [Konten verbinden](#konten-verbinden)).
+4. **Passwort setzen** (fragt verdeckt, baut beim ersten Mal das Image):
+   ```bash
+   ./deploy/set-password.sh
+   ```
+5. **Starten**
+   ```bash
+   docker compose up -d --build --wait
+   docker compose ps
+   ```
+6. **Firewall: Port 8443 freigeben** (LAN und Tailscale):
+   ```bash
+   sudo ufw allow 8443/tcp comment 'Life Dashboard'
+   sudo ufw status
+   ```
+7. **Root-Zertifikat exportieren** und auf den eigenen Geräten installieren (siehe unten):
+   ```bash
+   ./deploy/export-ca.sh        # → dashboard-root.crt
+   ```
+8. **Daten der Windows-App übernehmen** (einmalig, optional): Auf dem Windows-PC liegt die Datenbank unter
+   `%LOCALAPPDATA%\Hanoj\at.hanoj.lifedashboard\Data\lifedashboard.db3`. Windows-App vorher schließen, Datei auf den
+   Server kopieren und dort übernehmen:
+   ```powershell
+   scp "$env:LOCALAPPDATA\Hanoj\at.hanoj.lifedashboard\Data\lifedashboard.db3" benutzer@server.local:~/
+   ```
+   ```bash
+   ./deploy/import-db.sh ~/lifedashboard.db3
+   ```
+   Übernommen werden Einstellungen (Kalenderauswahl, Regeln, Watchlist), das Sync-Ledger und der Verlauf.
+   Tokens und ICS-Links liegen in Windows im sicheren Speicher und lassen sich nicht übertragen: Konten in der
+   Web-App neu verbinden, ICS-Abos neu eintragen. Danach die Windows-App nicht mehr synchronisieren lassen.
+
+### Root-Zertifikat auf den eigenen Geräten
+
+Der Proxy hat eine **eigene** Zertifizierungsstelle („Life Dashboard Root CA“), getrennt von der der Gutachten-App.
+Ihr Root-Zertifikat muss einmal pro Gerät installiert werden.
+
+- **Windows** (PowerShell als Administrator, Datei vorher vom Server holen):
+  ```powershell
+  scp benutzer@server.local:/opt/dashboard/dashboard-root.crt .
+  ```
+  ```powershell
+  certutil -addstore -f Root dashboard-root.crt
+  ```
+- **iPhone**: Datei per AirDrop/Mail aufs iPhone schicken und öffnen → *Einstellungen → Profil geladen → Installieren*.
+  Danach *Einstellungen → Allgemein → Info → Zertifikatsvertrauenseinstellungen* → „Life Dashboard Root CA“ einschalten.
+- **Zum Home-Bildschirm**: In Safari die Seite öffnen → Teilen → „Zum Home-Bildschirm“. Dann startet das Dashboard
+  wie eine App ohne Browserleiste.
+
+## Konten verbinden
+
+Die Logins bei Microsoft, Google und Strava leiten nach der Anmeldung an die **feste Adresse** `PUBLIC_BASE_URL`
+zurück (Google akzeptiert weder IP-Adressen noch `.local`). Deshalb die Konten einmalig über
+`https://server.tailnet-name.ts.net:8443` verbinden (Tailscale muss auf dem Gerät laufen). Wer über die Büro-IP
+auf „Verbinden“ tippt, wird automatisch dorthin umgeleitet und muss sich dort einmal anmelden. Danach funktioniert
+alles auch über die Büro-Adresse; die Tokens liegen auf dem Server.
+
+Rückleitungsadressen (bei den Anbietern eintragen):
+
+| Anbieter | Wo | Einstellung |
+|---|---|---|
+| Microsoft 365 | entra.microsoft.com → App-Registrierungen → (bestehende App) → Authentifizierung | Plattform **„Web“** hinzufügen, Umleitungs-URI `https://server.tailnet-name.ts.net:8443/konten/microsoft/callback`. Unter *Zertifikate & Geheimnisse* einen **geheimen Clientschlüssel** anlegen → `MICROSOFT_CLIENT_SECRET`. Client-ID → `MICROSOFT_CLIENT_ID`, Verzeichnis-ID → `MICROSOFT_TENANT_ID` |
+| Google | console.cloud.google.com → APIs & Dienste → Anmeldedaten | Neuen OAuth-Client vom Typ **„Webanwendung“** anlegen (der Desktop-Client der App funktioniert hier nicht), autorisierte Weiterleitungs-URI `https://server.tailnet-name.ts.net:8443/konten/google/callback` → `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+| Strava | strava.com/settings/api | *Authorization Callback Domain* auf `server.tailnet-name.ts.net` ändern (Strava prüft nur die Domain; `localhost` für die Windows-App bleibt laut Strava immer erlaubt) → `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` |
+
+Nach dem Ändern der `.env`: `docker compose up -d app`.
+
+> Noch nicht gegen die echten Anbieter getestet (wie bei der App: Abläufe sind mit simulierten Servern getestet).
+> Falls Google die `ts.net`-Adresse ablehnt, steht die Meldung direkt in der Google-Konsole beim Speichern der URI.
+
+## Betrieb
+
+| Aufgabe | Befehl (in `/opt/dashboard`) |
+|---|---|
+| Update (sichert vorher) | `./deploy/update.sh` |
+| Status | `docker compose ps` |
+| Logs | `docker compose logs -f app` |
+| Passwort ändern | `./deploy/set-password.sh` |
+| Jetzt sichern | `docker compose exec backup backup.sh` |
+| Sicherungen anzeigen | `docker compose exec backup restore.sh --list` |
+
+Updates nur über PR → merge → `./deploy/update.sh` (nicht direkt auf dem Server entwickeln).
+
+### Datensicherung
+
+Jede Nacht um `BACKUP_TIME` (Standard 03:15, nach der Sicherung der Gutachten-App) entsteht
+`dashboard-JJJJ-MM-TT_HHMM.tar.gz` in `BACKUP_DIR` (Server: `/srv/dashboard-backup`), aufbewahrt `BACKUP_KEEP_DAYS` Tage.
+Inhalt: konsistente Kopie der SQLite-Datenbank (`sqlite3 .backup` mit Integritätsprüfung), `secrets.dat` mit den
+Schlüsseln aus `keys/` und die Zertifizierungsstelle des Proxys.
+
+> Die Sicherung enthält die Tokens **und** die Schlüssel dazu. Sie ist so vertraulich wie die Konten selbst:
+> Ordner nur für root lesbar lassen und Kopien nicht unverschlüsselt in eine Cloud legen.
+
+Wiederherstellen:
+```bash
+docker compose stop app
+docker compose exec backup restore.sh dashboard-2026-12-07_0315.tar.gz
+docker compose start app
+```
+Nach einem Totalausfall zusätzlich die Zertifizierungsstelle zurückspielen (sonst neues Root-Zertifikat auf allen
+Geräten): Ordner `caddy-pki` aus der Sicherung nach `/data/caddy/pki` im Volume `dashboard_caddy-data` kopieren,
+bevor der Proxy zum ersten Mal startet.
+
+### Speicherbedarf
+
+Grenzen in `docker-compose.yml`: App 768 MB, Proxy 128 MB, Backup 64 MB. Im Leerlauf braucht die App etwa 40–150 MB.
+Das Bauen (`dotnet publish`) braucht kurzzeitig rund 1,5 GB, deshalb nie parallel zum Bauen der Gutachten-App.
+
+## Sicherheit
+
+- Login-Pflicht für alle Seiten, Exporte und Konto-Endpunkte (Ausnahmen: `/login`, `/health`, statische Dateien).
+- Passwort nur als PBKDF2-SHA256-Hash (600 000 Iterationen) in der `.env`; Login-Sperre nach 5 Fehlversuchen.
+- Login-Cookie `HttpOnly`, `Secure` (über den Proxy), `SameSite=Lax`, 30 Tage gleitend gültig.
+- OAuth mit State (CSRF-Schutz) und PKCE; der Zwischenstand liegt verschlüsselt und 10 Minuten gültig in einem Cookie.
+- Tokens und ICS-Links nur verschlüsselt in `secrets.dat`, nie in SQLite oder im Log.
+- App-Port nur an `127.0.0.1` gebunden; von außen nur über den Proxy auf 8443 erreichbar.
+- Die Schlüssel in `/data/keys` liegen unverschlüsselt im Volume (Hinweis beim Start im Log). Sie sind nur im
+  Docker-Volume des Servers und in der Sicherung vorhanden.

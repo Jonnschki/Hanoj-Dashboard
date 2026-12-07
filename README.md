@@ -14,6 +14,26 @@ zeigt einen Tages-Digest mit Märkten. Danach muss man nur noch in den Kalender 
 powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
 ```
 
+## Web-Version (eigener Server, Browser und Handy)
+Dasselbe Dashboard als Webseite (`src/LifeDashboard.Web`, Blazor), mit Login für einen Benutzer, als eigener
+Docker-Stack mit HTTPS-Proxy auf **Port 8443**: im Büro `https://192.168.0.10:8443`, unterwegs über Tailscale
+`https://server.tailnet-name.ts.net:8443`. Völlig getrennt von anderen Apps auf dem Server.
+
+👉 **[Web-Version: Einrichtung und Betrieb](docs/WEB.md)**
+
+Kurzfassung Server (`/opt/dashboard`):
+```bash
+git clone https://github.com/Jonnschki/Hanoj-Dashboard.git /opt/dashboard && cd /opt/dashboard
+./deploy/setup-env.sh "192.168.0.10, server.local, server.tailnet-name.ts.net" https://server.tailnet-name.ts.net:8443
+nano .env                          # App-Registrierungen eintragen
+./deploy/set-password.sh           # Login-Passwort
+docker compose up -d --build --wait
+sudo ufw allow 8443/tcp comment 'Life Dashboard'
+./deploy/export-ca.sh              # Root-Zertifikat → auf PC und iPhone installieren
+```
+Lokal: `Copy-Item .env.example .env`, dann `docker compose up -d --build --wait` → `https://localhost:8443`.
+Updates: `./deploy/update.sh` (sichert vorher). Nie gleichzeitig mit der Gutachten-App bauen (RAM).
+
 ## Entwickeln (Windows)
 ```bash
 dotnet build LifeDashboard.slnx
@@ -36,6 +56,7 @@ Voraussetzungen und iOS-Setup: [docs/SETUP.md](docs/SETUP.md).
 | F9 | Schlagzeilen aus Qualitätsmedien AT/DE/EU, nach Relevanz, alle 5 Min. aktualisiert | ✅ |
 
 ## Dokumentation
+- [Web-Version (Server, Docker, Backup)](docs/WEB.md)
 - [Architektur](docs/ARCHITECTURE.md)
 - [Setup (Windows, iOS/Mac, OAuth-Registrierungen)](docs/SETUP.md)
 - [Sync-Design (Regeln, Ledger, Ablauf)](docs/SYNC_DESIGN.md)
@@ -45,3 +66,5 @@ Voraussetzungen und iOS-Setup: [docs/SETUP.md](docs/SETUP.md).
 ## Sicherheit
 Es gibt keine Secrets im Repo. Eigene Werte gehören in `src/LifeDashboard.App/appsettings.Local.json` (gitignored),
 Tokens nur in SecureStorage. Fremde Kalender sind technisch read-only.
+Web-Version: Werte in der `.env` auf dem Server (gitignored, Vorlage `.env.example`), Tokens verschlüsselt in
+`/data/secrets.dat` (siehe [docs/WEB.md](docs/WEB.md#sicherheit)).

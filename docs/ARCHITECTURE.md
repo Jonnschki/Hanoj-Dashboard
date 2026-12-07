@@ -7,9 +7,11 @@ src/
   LifeDashboard.Core            Domain + Anwendungslogik (keine MAUI-/Plattform-/Infrastructure-Referenzen)
   LifeDashboard.Infrastructure  Konkrete Implementierungen (Graph, Google, Strava, Märkte, Export, Persistenz, DI)
   LifeDashboard.App             .NET MAUI UI (Windows + iOS)
+  LifeDashboard.Web             Blazor-Web-Version für den eigenen Server (siehe docs/WEB.md)
 tests/
   LifeDashboard.Core.Tests            reine Unit-Tests des Kerns
   LifeDashboard.Infrastructure.Tests  Mapper, Export, HTTP-Provider, DI-Container
+  LifeDashboard.Web.Tests             Login, Token-Speicher, Konto-Verbindung, Export (Testserver)
 ```
 
 ```mermaid
