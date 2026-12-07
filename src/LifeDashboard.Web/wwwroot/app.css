@@ -271,6 +271,14 @@ h1:focus { outline: none; }
 }
 .label { display: block; font-weight: 600; margin: 14px 0 6px; }
 
+/* Quellen-Auswahl im Digest: Chips zum Antippen */
+.source-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.source-chip { position: relative; cursor: pointer; }
+.source-chip input { position: absolute; opacity: 0; pointer-events: none; }
+.source-chip span { display: inline-block; padding: 8px 14px; min-height: 36px; border-radius: 18px; border: 1px solid var(--tile-border); color: var(--muted); }
+.source-chip input:checked + span { background: var(--primary); border-color: var(--primary); color: #FFFFFF; }
+.source-chip input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0; cursor: pointer; }
 .switch {
     appearance: none;

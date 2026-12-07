@@ -11,7 +11,7 @@
 | 4 | **Sync-Engine produktiv**: Graph/Google-Writer mit Marker ✅; offen: Bestätigungsdialog für Löschungen direkt aus dem Report, Einzelabfrage vor Löschung | 🟡 |
 | 5 | **Strava-Import → Kalender**: OAuth, Paging, Token-Refresh, Rate-Limit-Handling | ✅ Code + Tests; echter Login wartet auf deine App-Registrierung |
 | 6 | **Export**: Termine (Excel/CSV), Sport (12 Monate), Sync-Protokoll | ✅ erledigt |
-| 7 | **Daily Digest**: Windows-Benachrichtigung zur eingestellten Uhrzeit (solange die App läuft bzw. beim ersten Start danach), mit Schlagzeilen | ✅ Windows · iOS offen |
+| 7 | **Daily Digest**: Windows-Benachrichtigung zur eingestellten Uhrzeit (solange die App läuft bzw. beim ersten Start danach), mit Schlagzeilen. Web: Push zu mehreren Uhrzeiten, Quellen und Themen wählbar | ✅ Windows · Web (iPhone per Push) |
 | 8 | **Windows-Release**: eigenständiges Paket, Installations-/Deinstallationsskript, Startmenü | ✅ erledigt |
 | 10 | **Web-Version** für den eigenen Server: Blazor (`src/LifeDashboard.Web`), Login für einen Benutzer, OAuth über Web-Rückleitung, Tokens verschlüsselt, Docker-Stack mit Caddy auf 8443, nächtliches Backup, `deploy/`-Skripte ([docs/WEB.md](WEB.md)) | ✅ lokal getestet; Einrichtung auf dem Server und echte Logins offen |
 | 9 | **iPhone**: TestFlight-Pipeline (GitHub Actions auf macOS) oder lokaler Mac-Build; MSAL-/OAuth-Callbacks für iOS, `UNUserNotificationCenter` | ⏳ wartet auf Entscheidung Mac/Apple-Developer-Account |
