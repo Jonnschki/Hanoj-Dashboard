@@ -47,6 +47,36 @@ jobs:
           name: test-results
           path: tests/**/TestResults/**
 
+  web-docker:
+    name: Web (Linux, Docker)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # Nur die plattformunabhängigen Projekte (ohne MAUI-App) – so wie im Container.
+      - name: Test (Core, Infrastructure, Web)
+        run: |
+          dotnet test tests/LifeDashboard.Core.Tests -c Release
+          dotnet test tests/LifeDashboard.Infrastructure.Tests -c Release
+          dotnet test tests/LifeDashboard.Web.Tests -c Release
+
+      - name: Docker-Images bauen
+        run: |
+          cp .env.example .env
+          docker compose build
+
+      - name: Stack starten und prüfen
+        run: |
+          docker compose up -d --wait
+          curl -fsk https://localhost:8443/health
+          curl -sk -o /dev/null -w "%{http_code}" https://localhost:8443/ | grep -q 302
+          docker compose exec -T backup backup.sh
+          docker compose down -v
+
   build-ios:
     name: Build (iOS, optional)
     if: github.event_name == 'workflow_dispatch' && inputs.ios
