@@ -21,7 +21,20 @@ public sealed record SportActivity(
     TimeSpan ElapsedTime,
     TimeSpan MovingTime,
     double DistanceMeters,
-    string? Url);
+    string? Url)
+{
+    /// <summary>Beschreibung der Aktivität (nur aus der Detailabfrage; Hevy schreibt dort Übungen und Sätze hinein).</summary>
+    public string? Description { get; init; }
+
+    /// <summary>Durchschnittspuls (falls aufgezeichnet).</summary>
+    public double? AverageHeartRate { get; init; }
+
+    /// <summary>Höhenmeter bergauf.</summary>
+    public double? ElevationGainMeters { get; init; }
+
+    /// <summary>Krafttraining laut Strava-Sportart (Hevy lädt als "WeightTraining" hoch).</summary>
+    public bool IsStrength => SportType is "WeightTraining" or "Crossfit";
+}
 
 /// <summary>Kurs eines Wertpapiers oder Index.</summary>
 public sealed record MarketQuote(
