@@ -240,6 +240,11 @@ public sealed class SqliteUserSettingsStoreTests
             PrivateWorkDetailLevel = MirrorDetailLevel.None,
             DigestTime = new TimeOnly(7, 15),
             Watchlist = ["SPY", "AAPL"],
+            DigestTimes = [new TimeOnly(6, 30), new TimeOnly(18, 0)],
+            DigestPushEnabled = false,
+            DigestSources = ["Bloomberg"],
+            DigestCategories = [NewsCategory.Economy],
+            DigestHeadlineCount = 3,
         };
 
         await using (var db = temp.Open())

@@ -65,6 +65,10 @@ builder.Services.AddSingleton<SyncCoordinator>();
 builder.Services.AddSingleton<NewsCoordinator>();
 builder.Services.AddSingleton<DigestService>();
 
+// Digest-Push zu den Uhrzeiten aus den Einstellungen (prüft jede Minute).
+builder.Services.AddSingleton<DigestPushService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<DigestPushService>());
+
 // Login: ein Benutzer, Passwort-Hash aus der Konfiguration, Cookie.
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<LoginThrottle>();

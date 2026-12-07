@@ -42,6 +42,8 @@
 
     <PushSettings />
 
+    <DigestSettings />
+
     <Tile Title="Kalender für die Spiegelung">
         @if (calendars.Count == 0)
         {
@@ -120,10 +122,8 @@
         </div>
     </Tile>
 
-    <Tile Title="Daily Digest &amp; Watchlist">
+    <Tile Title="Watchlist">
         <div class="form">
-            <strong>Uhrzeit</strong>
-            <input class="input" type="time" @bind="digestTime" />
             <strong>Watchlist (kommagetrennt, leer = Standard)</strong>
             <input class="input" placeholder="@watchlistPlaceholder" @bind="watchlist" />
         </div>
@@ -163,7 +163,6 @@
     private bool isAddingIcs;
     private MirrorDetailLevel privateToWork = MirrorDetailLevel.BusyOnly;
     private string sportTargetId = string.Empty;
-    private TimeOnly digestTime;
     private string watchlist = string.Empty;
     private string watchlistPlaceholder = string.Empty;
     private string status = string.Empty;
@@ -203,7 +202,6 @@
 
         sportTargetId = sportTargets.FirstOrDefault(o => o.Id == sportTarget)?.Id ?? string.Empty;
         privateToWork = settings.PrivateWorkDetailLevel;
-        digestTime = settings.DigestTime;
         watchlist = string.Join(", ", settings.Watchlist);
         StateHasChanged();
     }
@@ -217,7 +215,6 @@
             SelectedCalendarIds = calendars.Where(c => c.CanSelect && c.IsSelected).Select(c => c.Calendar.Id).ToList(),
             ActivityTargetCalendarId = string.IsNullOrEmpty(sportTargetId) ? null : sportTargetId,
             PrivateWorkDetailLevel = privateToWork,
-            DigestTime = digestTime,
             Watchlist = UserSettings.ParseWatchlist(watchlist),
         };
 

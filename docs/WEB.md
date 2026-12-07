@@ -139,6 +139,11 @@ Ihr Root-Zertifikat muss einmal pro Gerät installiert werden.
   Push braucht ein Zertifikat, dem das Gerät ohne eigene CA vertraut, also die Tailscale-Adresse
   (`https://<name>.<tailnet>.ts.net`). Die Schlüssel (VAPID) und die angemeldeten Geräte liegen verschlüsselt
   in `/data/secrets.dat`.
+- **Digest über den Tag**: *Einstellungen → Digest*: Uhrzeiten (z. B. `06:30, 12:00, 18:00`, höchstens 8), Anzahl
+  Schlagzeilen, Themen und Quellen (Schnellwahl „Nur Finanzmedien“: Bloomberg, FT, CNBC, Economist, MarketWatch,
+  Investing.com, Handelsblatt, WirtschaftsWoche). Der Server schickt zu jeder Uhrzeit einen Push, jeweils nur mit
+  Schlagzeilen, die heute noch nicht kamen. Ein verpasster Zeitpunkt (Server-Neustart) wird bis 45 Minuten später
+  nachgeholt, danach entfällt er. Die Uhrzeiten gelten in der Zeitzone `TZ` aus `docker-compose.yml` (Europe/Vienna).
 
 ## Konten verbinden
 

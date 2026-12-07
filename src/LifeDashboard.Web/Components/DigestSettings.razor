@@ -1,0 +1,207 @@
+@* Digest unter Einstellungen: Uhrzeiten (je ein Push), Quellen und Themen der Schlagzeilen. Eigener Speichern-Knopf. *@
+@using LifeDashboard.Infrastructure.News
+@using LifeDashboard.Web.Push
+@inject SyncCoordinator Sync
+@inject DigestService Digest
+@inject WebPushSender Sender
+
+<Tile Title="Digest">
+    <div class="form">
+        <strong>Uhrzeiten (je ein Push, kommagetrennt)</strong>
+        <input class="input" inputmode="numeric" placeholder="06:30, 12:00, 18:00" @bind="times" />
+
+        <label class="switch-row">
+            <span>
+                <strong class="block">Als Push schicken</strong>
+                <span class="muted">An alle Geräte unter „Benachrichtigungen“. Jeder Push bringt nur Schlagzeilen, die heute noch nicht kamen.</span>
+            </span>
+            <input type="checkbox" class="switch" @bind="pushEnabled" />
+        </label>
+
+        <strong>Anzahl Schlagzeilen</strong>
+        <select class="input" @bind="headlineCount">
+            @foreach (var n in new[] { 3, 5, 7, 10 })
+            {
+                <option value="@n">@n</option>
+            }
+        </select>
+
+        <strong>Themen</strong>
+        @foreach (var topic in topics)
+        {
+            <label class="switch-row">
+                <span>@topic.Label</span>
+                <input type="checkbox" class="switch" @bind="topic.IsSelected" />
+            </label>
+        }
+
+        <strong>Quellen</strong>
+        <div class="button-row">
+            <button class="btn btn-secondary" @onclick="SelectFinance">Nur Finanzmedien</button>
+            <button class="btn btn-secondary" @onclick="() => SelectAll(true)">Alle</button>
+            <button class="btn btn-secondary" @onclick="() => SelectAll(false)">Keine</button>
+        </div>
+        @foreach (var group in sources.GroupBy(s => s.Region))
+        {
+            <span class="muted small">@RegionLabel(group.Key)</span>
+            <div class="source-chips">
+                @foreach (var source in group)
+                {
+                    <label class="source-chip">
+                        <input type="checkbox" @bind="source.IsSelected" />
+                        <span>@source.Name</span>
+                    </label>
+                }
+            </div>
+        }
+
+        <div class="button-row">
+            <button class="btn btn-primary" @onclick="SaveAsync">Digest speichern</button>
+            <button class="btn btn-secondary" @onclick="SendNowAsync" disabled="@isSending">@(isSending ? "Wird geschickt …" : "Jetzt als Push schicken")</button>
+        </div>
+        @if (!string.IsNullOrEmpty(message))
+        {
+            <p class="muted" role="status">@message</p>
+        }
+    </div>
+</Tile>
+
+@code {
+    /// <summary>Wirtschafts- und Finanzmedien für den Schnellknopf.</summary>
+    private static readonly HashSet<string> FinanceSources = new(StringComparer.Ordinal)
+    {
+        "Bloomberg", "Financial Times", "CNBC", "The Economist", "MarketWatch", "Investing.com", "Handelsblatt", "WirtschaftsWoche",
+    };
+
+    private sealed class Choice(string name, NewsRegion region, bool isSelected)
+    {
+        public string Name { get; } = name;
+        public NewsRegion Region { get; } = region;
+        public bool IsSelected { get; set; } = isSelected;
+    }
+
+    private sealed class TopicChoice(string label, NewsCategory category, bool isSelected)
+    {
+        public string Label { get; } = label;
+        public NewsCategory Category { get; } = category;
+        public bool IsSelected { get; set; } = isSelected;
+    }
+
+    private string times = string.Empty;
+    private bool pushEnabled = true;
+    private int headlineCount = 5;
+    private List<TopicChoice> topics = [];
+    private List<Choice> sources = [];
+    private string message = string.Empty;
+    private bool isSending;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        var settings = await Sync.GetUserSettingsAsync();
+        times = string.Join(", ", settings.EffectiveDigestTimes.Select(t => t.ToString("HH:mm", CultureInfo.InvariantCulture)));
+        pushEnabled = settings.DigestPushEnabled;
+        headlineCount = Math.Clamp(settings.DigestHeadlineCount, 1, 10);
+        topics =
+        [
+            new("Politik", NewsCategory.Politics, settings.DigestCategories.Count == 0 || settings.DigestCategories.Contains(NewsCategory.Politics)),
+            new("Welt & Geopolitik", NewsCategory.World, settings.DigestCategories.Count == 0 || settings.DigestCategories.Contains(NewsCategory.World)),
+            new("Wirtschaft & Märkte", NewsCategory.Economy, settings.DigestCategories.Count == 0 || settings.DigestCategories.Contains(NewsCategory.Economy)),
+        ];
+        sources = NewsFeedCatalog.Sources
+            .Select(s => new Choice(s.Source, s.Region, settings.DigestSources.Count == 0 || settings.DigestSources.Contains(s.Source, StringComparer.Ordinal)))
+            .ToList();
+        StateHasChanged();
+    }
+
+    private static string RegionLabel(NewsRegion region) => region switch
+    {
+        NewsRegion.Austria => "Österreich",
+        NewsRegion.Germany => "Deutschland",
+        NewsRegion.Europe => "Europa",
+        _ => "International",
+    };
+
+    private void SelectFinance()
+    {
+        foreach (var source in sources)
+        {
+            source.IsSelected = FinanceSources.Contains(source.Name);
+        }
+    }
+
+    private void SelectAll(bool selected)
+    {
+        foreach (var source in sources)
+        {
+            source.IsSelected = selected;
+        }
+    }
+
+    private async Task<bool> SaveCoreAsync()
+    {
+        var parsed = UserSettings.ParseDigestTimes(times);
+        if (parsed.IsFailure)
+        {
+            message = parsed.Error.Message;
+            return false;
+        }
+
+        if (!sources.Any(s => s.IsSelected) || !topics.Any(t => t.IsSelected))
+        {
+            message = "Mindestens eine Quelle und ein Thema auswählen.";
+            return false;
+        }
+
+        var current = await Sync.GetUserSettingsAsync();
+        await Sync.SaveUserSettingsAsync(current with
+        {
+            DigestTime = parsed.Value[0],
+            DigestTimes = parsed.Value,
+            DigestPushEnabled = pushEnabled,
+            DigestHeadlineCount = headlineCount,
+            // Alles ausgewählt = leer speichern, damit neue Quellen später automatisch dabei sind.
+            DigestSources = sources.All(s => s.IsSelected) ? [] : sources.Where(s => s.IsSelected).Select(s => s.Name).ToList(),
+            DigestCategories = topics.All(t => t.IsSelected) ? [] : topics.Where(t => t.IsSelected).Select(t => t.Category).ToList(),
+        });
+
+        times = string.Join(", ", parsed.Value.Select(t => t.ToString("HH:mm", CultureInfo.InvariantCulture)));
+        return true;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (await SaveCoreAsync())
+        {
+            message = $"Gespeichert. Nächste Digests: {times}.";
+        }
+    }
+
+    private async Task SendNowAsync()
+    {
+        isSending = true;
+        message = "Digest wird erstellt …";
+        StateHasChanged();
+        try
+        {
+            if (!await SaveCoreAsync())
+            {
+                return;
+            }
+
+            var content = await Digest.BuildAsync();
+            var result = await Sender.SendAsync(new PushMessage("Digest · jetzt", content.PushText, "/digest", "digest"));
+            message = result.Sent > 0
+                ? $"An {result.Sent} Gerät(e) geschickt ({content.Headlines.Count} Schlagzeilen)."
+                : "Kein Gerät angemeldet. Erst unter „Benachrichtigungen“ aktivieren.";
+        }
+        finally
+        {
+            isSending = false;
+        }
+    }
+}

@@ -1,3 +1,4 @@
+using LifeDashboard.Core.Common;
 using LifeDashboard.Core.Sync;
 
 namespace LifeDashboard.Core.Domain;
@@ -26,6 +27,71 @@ public sealed record UserSettings
 
     /// <summary>Uhrzeit des Daily Digests (lokal).</summary>
     public TimeOnly DigestTime { get; init; } = new(6, 30);
+
+    /// <summary>
+    /// Weitere Digest-Zeitpunkte über den Tag (Web: je ein Push). Leer = nur <see cref="DigestTime"/>.
+    /// Siehe <see cref="EffectiveDigestTimes"/>.
+    /// </summary>
+    public IReadOnlyList<TimeOnly> DigestTimes { get; init; } = [];
+
+    /// <summary>Digest als Push an die angemeldeten Geräte schicken (Web).</summary>
+    public bool DigestPushEnabled { get; init; } = true;
+
+    /// <summary>Quellen (z. B. "Bloomberg") für die Schlagzeilen im Digest. Leer = alle Quellen.</summary>
+    public IReadOnlyList<string> DigestSources { get; init; } = [];
+
+    /// <summary>Themen für die Schlagzeilen im Digest. Leer = alle Themen.</summary>
+    public IReadOnlyList<NewsCategory> DigestCategories { get; init; } = [];
+
+    /// <summary>Anzahl Schlagzeilen im Digest (1–10).</summary>
+    public int DigestHeadlineCount { get; init; } = 5;
+
+    /// <summary>Maximal so viele Digest-Zeitpunkte pro Tag.</summary>
+    public const int MaxDigestTimes = 8;
+
+    /// <summary>Alle Digest-Zeitpunkte, sortiert und eindeutig.</summary>
+    public IReadOnlyList<TimeOnly> EffectiveDigestTimes => DigestTimes.Count > 0
+        ? DigestTimes.Distinct().Order().ToList()
+        : [DigestTime];
+
+    /// <summary>Gehört die Meldung laut Auswahl in den Digest?</summary>
+    public bool IncludesInDigest(NewsItem item)
+        => (DigestSources.Count == 0 || DigestSources.Contains(item.Source, StringComparer.Ordinal))
+        && (DigestCategories.Count == 0 || DigestCategories.Contains(item.Category));
+
+    /// <summary>
+    /// Zerlegt "06:30, 12:00 18:00" in Uhrzeiten (sortiert, eindeutig, höchstens <see cref="MaxDigestTimes"/>).
+    /// Ungültige Einträge werden gemeldet, nichts wird stillschweigend verworfen.
+    /// </summary>
+    public static Result<IReadOnlyList<TimeOnly>> ParseDigestTimes(string? input)
+    {
+        var times = new List<TimeOnly>();
+        foreach (var part in (input ?? string.Empty).Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var text = part.Replace('.', ':');
+            if (!text.Contains(':', StringComparison.Ordinal) && int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var hour))
+            {
+                text = $"{hour}:00";
+            }
+
+            if (!TimeOnly.TryParseExact(text, ["H:mm", "HH:mm"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var time))
+            {
+                return Result<IReadOnlyList<TimeOnly>>.Failure(new Error("digest.time", $"„{part}“ ist keine Uhrzeit (Beispiel: 06:30, 12:00, 18:00)."));
+            }
+
+            times.Add(time);
+        }
+
+        var distinct = times.Distinct().Order().ToList();
+        if (distinct.Count == 0)
+        {
+            return Result<IReadOnlyList<TimeOnly>>.Failure(new Error("digest.time", "Mindestens eine Uhrzeit angeben (Beispiel: 06:30)."));
+        }
+
+        return distinct.Count > MaxDigestTimes
+            ? Result<IReadOnlyList<TimeOnly>>.Failure(new Error("digest.time", $"Höchstens {MaxDigestTimes} Uhrzeiten pro Tag."))
+            : Result<IReadOnlyList<TimeOnly>>.Success(distinct);
+    }
 
     /// <summary>Eigene Watchlist. Leer = Watchlist aus appsettings.json verwenden.</summary>
     public IReadOnlyList<string> Watchlist { get; init; } = [];

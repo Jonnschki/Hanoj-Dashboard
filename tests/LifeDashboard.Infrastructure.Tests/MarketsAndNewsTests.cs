@@ -273,5 +273,6 @@ public sealed class RssNewsProviderTests
         NewsFeedCatalog.Default.Select(f => f.Region).Distinct().Should().Contain([NewsRegion.Austria, NewsRegion.Germany, NewsRegion.Europe, NewsRegion.International]);
         NewsFeedCatalog.Default.Should().OnlyContain(f => f.Url.Scheme == Uri.UriSchemeHttps);
         NewsFeedCatalog.Default.Select(f => f.Id).Should().OnlyHaveUniqueItems();
+        NewsFeedCatalog.Sources.Select(s => s.Source).Should().Contain(["Bloomberg", "Financial Times", "CNBC", "The Economist", "Handelsblatt"]).And.OnlyHaveUniqueItems();
     }
 }

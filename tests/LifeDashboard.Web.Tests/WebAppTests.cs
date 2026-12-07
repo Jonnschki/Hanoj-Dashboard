@@ -4,6 +4,8 @@ using LifeDashboard.Web.Accounts;
 using LifeDashboard.Web.Security;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LifeDashboard.Web.Tests;
 
@@ -18,6 +20,9 @@ public sealed class DashboardFactory : WebApplicationFactory<Program>
 
     public string PublicBaseUrl { get; init; } = "http://localhost";
 
+    /// <summary>Optional: Dienste für einen Test ersetzen (z. B. Nachrichten ohne Netzwerk).</summary>
+    public Action<IServiceCollection>? TestServices { get; init; }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -28,6 +33,10 @@ public sealed class DashboardFactory : WebApplicationFactory<Program>
         builder.UseSetting("MarketData:Provider", "Demo");
         builder.UseSetting("Google:ClientId", "google-client");
         builder.UseSetting("Google:ClientSecret", "google-secret");
+        if (TestServices is not null)
+        {
+            builder.ConfigureTestServices(TestServices);
+        }
     }
 
     /// <summary>Adresse, unter der der Test-Client die App aufruft.</summary>

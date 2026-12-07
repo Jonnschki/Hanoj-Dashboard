@@ -13,13 +13,14 @@ public sealed class NewsCoordinator(INewsProvider provider, HeadlineRanker ranke
     public NewsSnapshot? Last { get; private set; }
 
     /// <summary>Lädt aktuelle Meldungen und liefert die gerankten Geschichten (optional gefiltert).</summary>
-    public async Task<IReadOnlyList<NewsStory>> GetStoriesAsync(NewsCategory? category = null, NewsRegion? region = null, CancellationToken ct = default)
+    public Task<IReadOnlyList<NewsStory>> GetStoriesAsync(NewsCategory? category = null, NewsRegion? region = null, CancellationToken ct = default)
+        => GetStoriesAsync(i => (category is null || i.Category == category) && (region is null || i.Region == region), ct);
+
+    /// <summary>Wie oben, mit eigenem Filter (z. B. die Digest-Auswahl). Gefiltert wird vor dem Ranking.</summary>
+    public async Task<IReadOnlyList<NewsStory>> GetStoriesAsync(Func<NewsItem, bool> filter, CancellationToken ct = default)
     {
         Last = await provider.GetLatestAsync(ct);
-        var items = Last.Items
-            .Where(i => category is null || i.Category == category)
-            .Where(i => region is null || i.Region == region);
-        return ranker.Rank(items, clock.UtcNow);
+        return ranker.Rank(Last.Items.Where(filter), clock.UtcNow);
     }
 
     /// <summary>"vor 5 Min." / "vor 2 Std." für die Anzeige.</summary>
