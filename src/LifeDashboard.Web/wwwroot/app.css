@@ -45,10 +45,11 @@ html, body {
 }
 
 a { color: inherit; }
+a, button, input, select, label { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 h1:focus { outline: none; }
 
 /* ---------- Grundgerüst ---------- */
-.shell { min-height: 100vh; }
+.shell { min-height: 100vh; min-height: 100dvh; }
 
 .sidebar {
     position: fixed;
@@ -101,8 +102,13 @@ h1:focus { outline: none; }
 /* ---------- Handy: Tabs unten, Zahnrad oben ---------- */
 @media (max-width: 899px) {
     .sidebar { display: none; }
-    .content { margin-left: 0; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
-    .page { padding: 12px 16px 24px; }
+    .content { margin-left: 0; padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+    .page {
+        padding: 12px max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left));
+    }
+    /* iOS zoomt in Eingabefelder unter 16 px hinein */
+    .input, select, textarea { font-size: 16px; }
+    .sidebar, .topbar, .tabbar { -webkit-user-select: none; user-select: none; }
 
     .topbar {
         display: flex;
@@ -111,12 +117,13 @@ h1:focus { outline: none; }
         position: sticky;
         top: 0;
         z-index: 10;
-        padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+        padding: calc(8px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+        min-height: calc(52px + env(safe-area-inset-top));
         background: var(--page);
         border-bottom: 1px solid var(--tile-border);
     }
     .topbar-title { font-weight: 600; }
-    .gear { display: flex; padding: 6px; color: var(--muted); border-radius: 8px; }
+    .gear { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin-right: -10px; color: var(--muted); border-radius: 8px; }
     .gear.active { color: var(--primary); }
 
     .tabbar {
@@ -126,7 +133,7 @@ h1:focus { outline: none; }
         z-index: 10;
         background: var(--tile);
         border-top: 1px solid var(--tile-border);
-        padding-bottom: env(safe-area-inset-bottom);
+        padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     }
     .tab {
         flex: 1;
@@ -135,6 +142,8 @@ h1:focus { outline: none; }
         align-items: center;
         gap: 2px;
         padding: 8px 0 6px;
+        min-height: 54px;
+        justify-content: center;
         font-size: 11px;
         text-decoration: none;
         color: var(--muted);
@@ -291,7 +300,7 @@ h1:focus { outline: none; }
 .switch:disabled { opacity: 0.4; cursor: default; }
 
 /* ---------- Login ---------- */
-.login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.login-page { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .login-box { width: 100%; max-width: 380px; padding: 28px 24px; }
 .login-box .btn-wide { width: 100%; margin-top: 16px; }
 
@@ -300,7 +309,9 @@ h1:focus { outline: none; }
 .reconnect.components-reconnect-show,
 .reconnect.components-reconnect-failed,
 .reconnect.components-reconnect-rejected,
-.reconnect.components-reconnect-retrying {
+.reconnect.components-reconnect-retrying,
+.reconnect.components-reconnect-paused,
+.reconnect.components-reconnect-resume-failed {
     display: flex;
     position: fixed;
     inset: 0;
@@ -309,10 +320,15 @@ h1:focus { outline: none; }
     justify-content: center;
     padding-top: 20vh;
     background: rgba(0, 0, 0, 0.25);
+    /* Erst nach 2 s einblenden: nach dem Aufwecken des Handys verbindet pwa.js meist vorher still neu. */
+    animation: reconnect-delay 2s step-end both;
 }
+@keyframes reconnect-delay { from { visibility: hidden; } to { visibility: visible; } }
 .reconnect-box { background: var(--tile); border: 1px solid var(--tile-border); border-radius: 14px; padding: 16px 20px; max-width: 320px; }
 .reconnect-box p { margin: 0; display: none; }
 .components-reconnect-show .reconnect-show,
 .components-reconnect-retrying .reconnect-show,
+.components-reconnect-paused .reconnect-show,
+.components-reconnect-resume-failed .reconnect-rejected,
 .components-reconnect-failed .reconnect-failed,
 .components-reconnect-rejected .reconnect-rejected { display: block; }

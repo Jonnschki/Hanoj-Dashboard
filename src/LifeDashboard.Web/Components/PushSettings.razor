@@ -1,0 +1,186 @@
+@* Push-Benachrichtigungen unter Einstellungen: Gerät anmelden (im Browser, wwwroot/js/pwa.js), Geräteliste, Test. *@
+@using LifeDashboard.Web.Push
+@using Microsoft.Extensions.Options
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject PushSubscriptionStore Store
+@inject WebPushSender Sender
+@inject NavigationManager Navigation
+@inject IOptions<WebOptions> Options
+
+<Tile Title="Benachrichtigungen">
+    @if (state is null)
+    {
+        <p class="muted">Lädt …</p>
+    }
+    else
+    {
+        @if (!state.Supported)
+        {
+            <p class="muted">
+                @if (state.WorkerMissing)
+                {
+                    <text>Der Hintergrunddienst für Benachrichtigungen konnte in diesem Browser nicht starten. Seite neu laden; in privaten Fenstern geht es nicht.</text>
+                }
+                else if (state.Ios && !state.Standalone)
+                {
+                    <text>Auf dem iPhone gibt es Push nur für die App auf dem Home-Bildschirm: in Safari <strong>Teilen → Zum Home-Bildschirm</strong>, dann das Dashboard von dort öffnen und hier aktivieren.</text>
+                }
+                else
+                {
+                    <text>Dieser Browser unterstützt keine Push-Nachrichten.</text>
+                }
+            </p>
+        }
+        else if (ThisDevice is null)
+        {
+            <div class="row-action">
+                <span class="muted">Auf diesem Gerät nicht aktiv.</span>
+                @* Bewusst ein normaler Klick im Browser (nicht über den Server), sonst verweigert Safari die Abfrage. *@
+                <button class="btn btn-secondary" onclick="ldPwa.enable(this)">Aktivieren</button>
+            </div>
+        }
+        else
+        {
+            <div class="row-action">
+                <span><strong class="block">Aktiv auf diesem Gerät</strong><span class="muted">@ThisDevice.Device</span></span>
+                <button class="btn btn-secondary" @onclick="DisableHereAsync">Deaktivieren</button>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(message))
+        {
+            <p class="notice" role="status">@message</p>
+        }
+
+        @if (OtherDevices.Count > 0)
+        {
+            <strong class="label">Weitere Geräte</strong>
+            <ul class="list">
+                @foreach (var device in OtherDevices)
+                {
+                    <li class="row-action">
+                        <span><strong class="block">@device.Device</strong><span class="muted">seit @device.CreatedUtc.ToLocalTime().ToString("dd.MM.yyyy")</span></span>
+                        <button class="btn btn-secondary" @onclick="() => RemoveAsync(device)">Entfernen</button>
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (devices.Count > 0)
+        {
+            <div class="button-row">
+                <button class="btn btn-secondary" @onclick="SendTestAsync" disabled="@isSending">Testnachricht senden</button>
+            </div>
+        }
+
+        @if (OtherAddress is { } address)
+        {
+            <p class="muted small">Für die App auf dem Home-Bildschirm am besten die feste Adresse verwenden: <a href="@address" data-enhance-nav="false">@address</a> (echtes Zertifikat, überall erreichbar).</p>
+        }
+    }
+</Tile>
+
+@code {
+    /// <summary>Zustand im Browser (aus ldPwa.status()).</summary>
+    public sealed record PushState(bool Supported, bool Standalone, bool Ios, string? Permission, string? Endpoint, bool WorkerMissing);
+
+    private PushState? state;
+    private IReadOnlyList<PushSubscriptionInfo> devices = [];
+    private string message = string.Empty;
+    private bool isSending;
+    private DotNetObjectReference<PushSettings>? self;
+
+    private PushSubscriptionInfo? ThisDevice => state?.Endpoint is { } e ? devices.FirstOrDefault(d => d.Endpoint == e) : null;
+
+    private List<PushSubscriptionInfo> OtherDevices => devices.Where(d => d.Endpoint != state?.Endpoint).ToList();
+
+    /// <summary>Feste Adresse, falls die Seite gerade über eine andere (z. B. IP im Heimnetz) aufgerufen ist.</summary>
+    private string? OtherAddress
+    {
+        get
+        {
+            if (!Uri.TryCreate(Options.Value.PublicBaseUrl, UriKind.Absolute, out var fixedUrl))
+            {
+                return null;
+            }
+
+            var current = new Uri(Navigation.BaseUri);
+            return Uri.Compare(fixedUrl, current, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0
+                ? null
+                : fixedUrl.GetLeftPart(UriPartial.Authority);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        self = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("ldPwa.attach", self);
+        await RefreshAsync();
+    }
+
+    /// <summary>Aufruf aus pwa.js nach dem Aktivieren (Erfolg oder Fehlermeldung).</summary>
+    [JSInvokable]
+    public async Task PushChanged(string text)
+    {
+        message = text;
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        state = await JS.InvokeAsync<PushState>("ldPwa.status");
+        devices = await Store.GetAllAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task DisableHereAsync()
+    {
+        await JS.InvokeVoidAsync("ldPwa.disable");
+        message = "Benachrichtigungen auf diesem Gerät deaktiviert.";
+        await RefreshAsync();
+    }
+
+    private async Task RemoveAsync(PushSubscriptionInfo device)
+    {
+        await Store.RemoveAsync(device.Endpoint);
+        message = $"{device.Device} entfernt.";
+        await RefreshAsync();
+    }
+
+    private async Task SendTestAsync()
+    {
+        isSending = true;
+        try
+        {
+            var result = await Sender.SendAsync(new PushMessage("Life Dashboard", "Testnachricht: Benachrichtigungen funktionieren.", "/einstellungen", "test"));
+            message = result.Failed == 0 && result.Sent > 0
+                ? $"Testnachricht an {result.Sent} Gerät(e) gesendet."
+                : $"Gesendet: {result.Sent}, fehlgeschlagen: {result.Failed}, abgelaufen und entfernt: {result.Removed}.";
+            devices = await Store.GetAllAsync();
+        }
+        finally
+        {
+            isSending = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("ldPwa.detach");
+        }
+        catch (JSDisconnectedException)
+        {
+            // Verbindung schon weg – nichts zu tun.
+        }
+
+        self?.Dispose();
+    }
+}

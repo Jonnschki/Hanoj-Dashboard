@@ -26,7 +26,7 @@ eigenes Netz, eigene Volumes, eigene `.env`, eigener HTTPS-Proxy auf **Port 8443
 | Tokens, ICS-Links | SecureStorage (Credential Locker/Keychain) | verschlüsselt in `/data/secrets.dat` (ASP.NET Data Protection), Schlüssel in `/data/keys` |
 | Datenbank | SQLite im App-Ordner | dieselbe SQLite-Datei im Volume `app-data` (`/data/lifedashboard.db3`) |
 | Export | Dateidialog | Download im Browser |
-| Digest-Benachrichtigung | Windows-Benachrichtigung | gibt es nicht; der Digest steht auf seiner Seite |
+| Digest-Benachrichtigung | Windows-Benachrichtigung | Web-Push auf angemeldete Geräte (Einstellungen → Benachrichtigungen) |
 | Sync | auf Knopfdruck | auf Knopfdruck (gleich) |
 
 **Nur einer synchronisiert.** App und Web haben getrennte Ledger. Laufen beide, entstehen doppelte Spiegelungen.
@@ -134,6 +134,11 @@ Ihr Root-Zertifikat muss einmal pro Gerät installiert werden.
   Danach *Einstellungen → Allgemein → Info → Zertifikatsvertrauenseinstellungen* → „Life Dashboard Root CA“ einschalten.
 - **Zum Home-Bildschirm**: In Safari die Seite öffnen → Teilen → „Zum Home-Bildschirm“. Dann startet das Dashboard
   wie eine App ohne Browserleiste.
+- **Push-Benachrichtigungen**: Auf dem iPhone nur aus der Home-Bildschirm-App heraus (iOS 16.4+):
+  App öffnen → *Einstellungen → Benachrichtigungen → Aktivieren* → erlauben → „Testnachricht senden“.
+  Push braucht ein Zertifikat, dem das Gerät ohne eigene CA vertraut, also die Tailscale-Adresse
+  (`https://<name>.<tailnet>.ts.net`). Die Schlüssel (VAPID) und die angemeldeten Geräte liegen verschlüsselt
+  in `/data/secrets.dat`.
 
 ## Konten verbinden
 
