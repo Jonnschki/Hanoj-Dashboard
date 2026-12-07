@@ -69,5 +69,6 @@ dotnet build src/LifeDashboard.App -p:EnableIos=true                       # iOS
   Neue Funktionen der App möglichst in beiden Oberflächen nachziehen.
 - Jede Seite und jeder Endpunkt verlangt Login (Fallback-Policy); Ausnahmen nur bewusst mit `[AllowAnonymous]`.
 - Tokens über `FileSecureTokenStore` (verschlüsselt, Data Protection), nie in SQLite oder Logs.
-- Betrieb: `docker-compose.yml`, `Dockerfile`, `deploy/` (Caddy auf 8443, Backup, Skripte). `.sh`-Dateien mit LF.
+- Betrieb: `docker-compose.yml`, `Dockerfile`, `deploy/` (Caddy auf 8443 fürs Heimnetz, Dienst `tailscale` als eigenes
+  Gerät `dashboard` im Tailnet, Backup, Skripte). `.sh`-Dateien mit LF.
 - Das Repo ist öffentlich: keine echten IP-Adressen, Tailscale-Namen oder Benutzernamen committen (Platzhalter).

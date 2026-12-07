@@ -6,7 +6,7 @@ public sealed class WebOptions
     public const string Section = "Web";
 
     /// <summary>
-    /// Feste Adresse für die Konto-Logins (OAuth-Rückleitung), z. B. https://server.tailnet-name.ts.net:8443.
+    /// Feste Adresse für die Konto-Logins (OAuth-Rückleitung), z. B. https://dashboard.tailnet-name.ts.net.
     /// Google akzeptiert weder IP-Adressen noch ".local". Leer = die gerade aufgerufene Adresse (nur lokal sinnvoll).
     /// </summary>
     public string? PublicBaseUrl { get; set; }

@@ -30,7 +30,10 @@ public sealed class DashboardFactory : WebApplicationFactory<Program>
         builder.UseSetting("Google:ClientSecret", "google-secret");
     }
 
-    public HttpClient Client() => CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
+    /// <summary>Adresse, unter der der Test-Client die App aufruft.</summary>
+    public Uri BaseAddress { get; init; } = new("http://localhost");
+
+    public HttpClient Client() => CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true, BaseAddress = BaseAddress });
 
     /// <summary>Meldet sich über das echte Login-Formular an (inkl. Antiforgery-Token).</summary>
     public async Task<HttpClient> SignedInClientAsync()
@@ -179,7 +182,7 @@ public sealed class WebAppTests(DashboardFactory factory) : IClassFixture<Dashbo
     }
 }
 
-/// <summary>Aufruf über eine andere Adresse (z. B. Büro-IP): Login muss über die feste Adresse laufen.</summary>
+/// <summary>Aufruf über eine andere Adresse (z. B. IP im Heimnetz): Login muss über die feste Adresse laufen.</summary>
 public sealed class PublicBaseUrlTests
 {
     [Fact]
@@ -191,5 +194,23 @@ public sealed class PublicBaseUrlTests
         var response = await client.GetAsync("/konten/google/verbinden");
 
         response.Headers.Location!.ToString().Should().Be("https://server.tailnet-name.ts.net:8443/konten/google/verbinden");
+    }
+
+    /// <summary>Eigenes Gerät im Tailnet: feste Adresse ohne Port, Aufruf über genau diese Adresse.</summary>
+    [Fact]
+    public async Task Connect_on_public_base_url_without_port_goes_to_provider()
+    {
+        using var factory = new DashboardFactory
+        {
+            PublicBaseUrl = "https://dashboard.tailnet-name.ts.net",
+            BaseAddress = new Uri("https://dashboard.tailnet-name.ts.net"),
+        };
+        var client = await factory.SignedInClientAsync();
+
+        var response = await client.GetAsync("/konten/google/verbinden");
+
+        var location = response.Headers.Location!.ToString();
+        location.Should().StartWith("https://accounts.google.com/")
+            .And.Contain(Uri.EscapeDataString("https://dashboard.tailnet-name.ts.net/konten/google/callback"));
     }
 }

@@ -2,18 +2,19 @@
 
 Die Web-Version (`src/LifeDashboard.Web`) ist das Life Dashboard als Webseite: dieselben Seiten wie in der App
 (Dashboard, News, Sync, Kalender, Sport, Digest, Einstellungen), dieselbe Logik aus Core und Infrastructure.
-Sie läuft auf dem Büro-Serverlaptop neben der Gutachten-App, aber **völlig getrennt** davon: eigener Docker-Stack,
-eigenes Netz, eigene Volumes, eigene `.env`, eigener HTTPS-Proxy auf **Port 8443**.
+Sie läuft auf dem Serverlaptop daheim neben der Gutachten-App, aber **völlig getrennt** davon: eigener Docker-Stack,
+eigenes Netz, eigene Volumes, eigene `.env`, eigener HTTPS-Proxy auf **Port 8443** und im Tailnet ein eigenes Gerät
+`dashboard`.
 
 | Wo | Adresse |
 |---|---|
-| Im Büro | `https://192.168.0.10:8443` oder `https://server.local:8443` |
-| Unterwegs (Tailscale) | `https://server.tailnet-name.ts.net:8443` |
+| Daheim im Heimnetz | `https://192.168.0.10:8443` oder `https://server.local:8443` (Root-Zertifikat nötig) |
+| Überall (Tailscale) | `https://dashboard.tailnet-name.ts.net` – ohne Port, echtes Zertifikat |
 | Lokal (Docker Desktop) | `https://localhost:8443` bzw. ohne Proxy `http://localhost:8090` |
 
-> Das Repo ist öffentlich, deshalb stehen hier **Platzhalter**: `192.168.0.10` (LAN-IP des Servers), `server.local`
-> (Name im LAN), `server.tailnet-name.ts.net` (Tailscale-Name, `tailscale status` zeigt ihn) und `benutzer` (SSH-Benutzer).
-> Beim Einrichten die echten Werte einsetzen; sie landen nur in der `.env` auf dem Server.
+> Das Repo ist öffentlich, deshalb stehen hier **Platzhalter**: `192.168.0.10` (IP des Servers im Heimnetz),
+> `server.local` (Rechnername im Heimnetz), `tailnet-name` (Name des Tailnets, `tailscale status` zeigt ihn) und
+> `benutzer` (SSH-Benutzer). Beim Einrichten die echten Werte einsetzen; sie landen nur in der `.env` auf dem Server.
 
 ## Was anders ist als in der App
 
@@ -68,9 +69,9 @@ dieses (und umgekehrt).
    git clone https://github.com/Jonnschki/Hanoj-Dashboard.git /opt/dashboard
    cd /opt/dashboard
    ```
-2. **`.env` anlegen** (Adressen des Servers und feste Login-Adresse):
+2. **`.env` anlegen** (Adressen im Heimnetz; die feste Login-Adresse setzt später Schritt 7):
    ```bash
-   ./deploy/setup-env.sh "192.168.0.10, server.local, server.tailnet-name.ts.net" https://server.tailnet-name.ts.net:8443
+   ./deploy/setup-env.sh "192.168.0.10, server.local" https://server.local:8443
    sudo mkdir -p /srv/dashboard-backup
    ```
 3. **App-Registrierungen** eintragen (`nano .env`, siehe [Konten verbinden](#konten-verbinden)).
@@ -83,16 +84,28 @@ dieses (und umgekehrt).
    docker compose up -d --build --wait
    docker compose ps
    ```
-6. **Firewall: Port 8443 freigeben** (LAN und Tailscale):
+6. **Firewall: Port 8443 freigeben** (Zugriff im Heimnetz):
    ```bash
    sudo ufw allow 8443/tcp comment 'Life Dashboard'
    sudo ufw status
    ```
-7. **Root-Zertifikat exportieren** und auf den eigenen Geräten installieren (siehe unten):
+7. **Eigenes Gerät im Tailnet** (Adresse `https://dashboard.tailnet-name.ts.net`, ohne Port, echtes Zertifikat).
+   Vorher in der Tailscale-Verwaltung (login.tailscale.com) unter *DNS* **MagicDNS** und **HTTPS Certificates**
+   einschalten und unter *Settings → Keys* einen **Auth-Key** erzeugen. Dann:
+   ```bash
+   ./deploy/setup-tailscale.sh   # fragt den Auth-Key verdeckt ab (wird nicht gespeichert)
+   ```
+   Das Skript startet den Dienst `tailscale`, ergänzt `SERVER_NAMES` und setzt `PUBLIC_BASE_URL` auf die neue
+   Adresse. Danach in der Tailscale-Verwaltung beim Gerät `dashboard` **„Disable key expiry“** wählen. Der Name
+   `dashboard` muss im Tailnet frei sein (sonst wird es `dashboard-1`). Die Zertifikate stellt Let's Encrypt aus;
+   dadurch steht der Name in öffentlichen Zertifikatsverzeichnissen, erreichbar ist das Dashboard trotzdem nur im
+   Tailnet. Funnel (öffentlicher Zugang) ist in `deploy/tailscale-serve.json` aus.
+8. **Root-Zertifikat exportieren** und auf den Geräten installieren, die das Dashboard im Heimnetz über IP oder
+   `.local` aufrufen (siehe unten; für die Tailscale-Adresse nicht nötig):
    ```bash
    ./deploy/export-ca.sh        # → dashboard-root.crt
    ```
-8. **Daten der Windows-App übernehmen** (einmalig, optional): Auf dem Windows-PC liegt die Datenbank unter
+9. **Daten der Windows-App übernehmen** (einmalig, optional): Auf dem Windows-PC liegt die Datenbank unter
    `%LOCALAPPDATA%\Hanoj\at.hanoj.lifedashboard\Data\lifedashboard.db3`. Windows-App vorher schließen, Datei auf den
    Server kopieren und dort übernehmen:
    ```powershell
@@ -125,18 +138,18 @@ Ihr Root-Zertifikat muss einmal pro Gerät installiert werden.
 ## Konten verbinden
 
 Die Logins bei Microsoft, Google und Strava leiten nach der Anmeldung an die **feste Adresse** `PUBLIC_BASE_URL`
-zurück (Google akzeptiert weder IP-Adressen noch `.local`). Deshalb die Konten einmalig über
-`https://server.tailnet-name.ts.net:8443` verbinden (Tailscale muss auf dem Gerät laufen). Wer über die Büro-IP
-auf „Verbinden“ tippt, wird automatisch dorthin umgeleitet und muss sich dort einmal anmelden. Danach funktioniert
-alles auch über die Büro-Adresse; die Tokens liegen auf dem Server.
+zurück (Google akzeptiert weder IP-Adressen noch `.local`). Das ist die Tailscale-Adresse
+`https://dashboard.tailnet-name.ts.net` (setzt `deploy/setup-tailscale.sh`); Tailscale muss auf dem Gerät laufen.
+Wer über die Adresse im Heimnetz auf „Verbinden“ tippt, wird automatisch dorthin umgeleitet und muss sich dort einmal
+anmelden. Danach funktioniert alles auch über die Adresse im Heimnetz; die Tokens liegen auf dem Server.
 
 Rückleitungsadressen (bei den Anbietern eintragen):
 
 | Anbieter | Wo | Einstellung |
 |---|---|---|
-| Microsoft 365 | entra.microsoft.com → App-Registrierungen → (bestehende App) → Authentifizierung | Plattform **„Web“** hinzufügen, Umleitungs-URI `https://server.tailnet-name.ts.net:8443/konten/microsoft/callback`. Unter *Zertifikate & Geheimnisse* einen **geheimen Clientschlüssel** anlegen → `MICROSOFT_CLIENT_SECRET`. Client-ID → `MICROSOFT_CLIENT_ID`, Verzeichnis-ID → `MICROSOFT_TENANT_ID` |
-| Google | console.cloud.google.com → APIs & Dienste → Anmeldedaten | Neuen OAuth-Client vom Typ **„Webanwendung“** anlegen (der Desktop-Client der App funktioniert hier nicht), autorisierte Weiterleitungs-URI `https://server.tailnet-name.ts.net:8443/konten/google/callback` → `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-| Strava | strava.com/settings/api | *Authorization Callback Domain* auf `server.tailnet-name.ts.net` ändern (Strava prüft nur die Domain; `localhost` für die Windows-App bleibt laut Strava immer erlaubt) → `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` |
+| Microsoft 365 | entra.microsoft.com → App-Registrierungen → (bestehende App) → Authentifizierung | Plattform **„Web“** hinzufügen, Umleitungs-URI `https://dashboard.tailnet-name.ts.net/konten/microsoft/callback`. Unter *Zertifikate & Geheimnisse* einen **geheimen Clientschlüssel** anlegen → `MICROSOFT_CLIENT_SECRET`. Client-ID → `MICROSOFT_CLIENT_ID`, Verzeichnis-ID → `MICROSOFT_TENANT_ID` |
+| Google | console.cloud.google.com → APIs & Dienste → Anmeldedaten | Neuen OAuth-Client vom Typ **„Webanwendung“** anlegen (der Desktop-Client der App funktioniert hier nicht), autorisierte Weiterleitungs-URI `https://dashboard.tailnet-name.ts.net/konten/google/callback` → `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+| Strava | strava.com/settings/api | *Authorization Callback Domain* auf `dashboard.tailnet-name.ts.net` ändern (Strava prüft nur die Domain; `localhost` für die Windows-App bleibt laut Strava immer erlaubt) → `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` |
 
 Nach dem Ändern der `.env`: `docker compose up -d app`.
 

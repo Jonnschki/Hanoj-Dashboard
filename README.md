@@ -16,20 +16,21 @@ powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
 
 ## Web-Version (eigener Server, Browser und Handy)
 Dasselbe Dashboard als Webseite (`src/LifeDashboard.Web`, Blazor), mit Login für einen Benutzer, als eigener
-Docker-Stack mit HTTPS-Proxy auf **Port 8443**: im Büro `https://192.168.0.10:8443`, unterwegs über Tailscale
-`https://server.tailnet-name.ts.net:8443`. Völlig getrennt von anderen Apps auf dem Server.
+Docker-Stack mit HTTPS-Proxy auf **Port 8443**: daheim `https://192.168.0.10:8443`, überall über Tailscale als eigenes
+Gerät `https://dashboard.tailnet-name.ts.net` (ohne Port, echtes Zertifikat). Völlig getrennt von anderen Apps auf dem Server.
 
 👉 **[Web-Version: Einrichtung und Betrieb](docs/WEB.md)**
 
 Kurzfassung Server (`/opt/dashboard`):
 ```bash
 git clone https://github.com/Jonnschki/Hanoj-Dashboard.git /opt/dashboard && cd /opt/dashboard
-./deploy/setup-env.sh "192.168.0.10, server.local, server.tailnet-name.ts.net" https://server.tailnet-name.ts.net:8443
+./deploy/setup-env.sh "192.168.0.10, server.local" https://server.local:8443
 nano .env                          # App-Registrierungen eintragen
 ./deploy/set-password.sh           # Login-Passwort
 docker compose up -d --build --wait
 sudo ufw allow 8443/tcp comment 'Life Dashboard'
-./deploy/export-ca.sh              # Root-Zertifikat → auf PC und iPhone installieren
+./deploy/setup-tailscale.sh        # eigenes Gerät "dashboard" im Tailnet, feste Login-Adresse
+./deploy/export-ca.sh              # Root-Zertifikat für den Zugriff im Heimnetz
 ```
 Lokal: `Copy-Item .env.example .env`, dann `docker compose up -d --build --wait` → `https://localhost:8443`.
 Updates: `./deploy/update.sh` (sichert vorher). Nie gleichzeitig mit der Gutachten-App bauen (RAM).
