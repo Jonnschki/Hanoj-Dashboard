@@ -1,8 +1,8 @@
 # HTTPS-Zugang zum Life Dashboard (Dienst "proxy"), getrennt vom Proxy der Gutachten-App.
 # Siehe docs/WEB.md.
 #
-# SERVER_NAMES  Adressen des Servers, kommagetrennt, z. B.
-#               "192.168.0.10, server.local, server.tailnet-name.ts.net"
+# SERVER_NAMES  Adressen des Servers, kommagetrennt, z. B. (den Tailscale-Namen ergänzt deploy/setup-tailscale.sh)
+#               "192.168.0.10, server.local, dashboard.tailnet-name.ts.net"
 # CADDY_TLS     "internal" (Standard): eigene Zertifizierungsstelle; deren Root-Zertifikat wird einmal
 #               auf den eigenen Geräten installiert (deploy/export-ca.sh).
 {
@@ -26,7 +26,8 @@
 	}
 }
 
-{$SERVER_NAMES} {
+# "proxy": interner Name, unter dem der Tailscale-Dienst den Proxy anspricht (TLS-Servername)
+{$SERVER_NAMES}, proxy {
 	tls {$CADDY_TLS:internal}
 
 	header {

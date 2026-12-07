@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Erzeugt die .env für den Server (siehe docs/WEB.md).
 #
-#   ./deploy/setup-env.sh "192.168.0.10, server.local, server.tailnet-name.ts.net" https://server.tailnet-name.ts.net:8443
+#   ./deploy/setup-env.sh "192.168.0.10, server.local" https://server.local:8443
+#
+# Die feste Adresse für Konto-Logins setzt danach deploy/setup-tailscale.sh (https://dashboard.<tailnet>.ts.net).
 #
 # Bricht ab, wenn schon eine .env existiert (bestehende Werte nie überschreiben).
 set -euo pipefail
