@@ -10,6 +10,7 @@ public sealed class SqliteDatabase : IAsyncDisposable
 {
     private readonly SemaphoreSlim _initLock = new(1, 1);
     private SQLiteAsyncConnection? _connection;
+    private volatile bool _disposed;
 
     public SqliteDatabase(string databasePath)
     {
@@ -22,6 +23,7 @@ public sealed class SqliteDatabase : IAsyncDisposable
     /// <summary>Liefert die initialisierte Verbindung (Migrationen sind dann eingespielt).</summary>
     public async Task<SQLiteAsyncConnection> GetConnectionAsync()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         if (_connection is not null)
         {
             return _connection;
@@ -32,6 +34,8 @@ public sealed class SqliteDatabase : IAsyncDisposable
         {
             if (_connection is null)
             {
+                // Nach dem Schließen (z. B. Konto gelöscht) nicht wieder öffnen, sonst entstünde der Ordner neu.
+                ObjectDisposedException.ThrowIf(_disposed, this);
                 var directory = Path.GetDirectoryName(DatabasePath);
                 if (!string.IsNullOrEmpty(directory))
                 {
@@ -60,13 +64,26 @@ public sealed class SqliteDatabase : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        if (_connection is not null)
+        if (_disposed)
         {
-            await _connection.CloseAsync().ConfigureAwait(false);
-            _connection = null;
+            return;
         }
 
-        _initLock.Dispose();
+        // Wartet ein gerade laufendes Öffnen ab; danach öffnet niemand mehr.
+        await _initLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            _disposed = true;
+            if (_connection is not null)
+            {
+                await _connection.CloseAsync().ConfigureAwait(false);
+                _connection = null;
+            }
+        }
+        finally
+        {
+            _initLock.Release();
+        }
     }
 
     private static async Task MigrateAsync(SQLiteAsyncConnection connection)

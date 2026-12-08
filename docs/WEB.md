@@ -223,6 +223,17 @@ Nach dem Ändern der `.env`: `docker compose up -d app`.
 - Digest: Zeile „Sport: 2/3 diese Woche · Serie 4 Wo. · zuletzt …“.
 - Trennen des Strava-Kontos löscht die gespeicherten Aktivitäten.
 
+## Aufgaben
+Einfache To-do-Liste je Konto unter `/aufgaben` (Seitenleiste „Aufgaben“, am Handy über die Dashboard-Kachel).
+- Aufgabe mit Titel, optional Datum und Uhrzeit. Gruppiert nach Überfällig, Heute, Demnächst, Ohne Datum.
+  Abhaken, „Morgen“ (verschieben) und Löschen direkt in der Liste; Erledigte bleiben 7 Tage sichtbar und werden nach
+  30 Tagen gelöscht.
+- **Erinnerung:** Aufgaben mit Uhrzeit schicken zur fälligen Zeit einen Push (Dienst `TodoReminderService`, prüft jede
+  Minute, holt nach einem Neustart bis zu 2 Stunden nach, jede Aufgabe nur einmal; neue Fälligkeit = neue Erinnerung).
+- **Dashboard und Digest:** Kachel „Aufgaben“ mit den heute fälligen; Digest (Push, Mail, Seite) nennt fällige und
+  überfällige Aufgaben.
+- Ablage: Tabelle `Todo` in der Datenbank des Kontos (`SqliteTodoStore`), Logik in `LifeDashboard.Core/Todos`.
+
 ## E-Mail-Bot
 Der Bot läuft auf dem eigenen Server (Vorlagen, Zeitplan, Bestätigung, Protokoll). Nur die Zustellung geht über ein
 **eigenes Postfach nur für den Bot**, getrennt von den eigenen Adressen. Direkt vom Server zu senden geht nicht:

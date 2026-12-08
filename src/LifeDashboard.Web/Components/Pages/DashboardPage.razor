@@ -7,6 +7,7 @@
 @inject NewsCoordinator News
 @inject IClock Clock
 @inject LifeDashboard.Web.Accounts.SportAccess SportAccess
+@inject LifeDashboard.Infrastructure.Persistence.SqliteTodoStore Todos
 
 <PageTitle>Dashboard · Life Dashboard</PageTitle>
 
@@ -79,6 +80,19 @@
             </ul>
         </Tile>
 
+        <Tile Title="Aufgaben" Class="span-third">
+            <a class="tile-link" href="aufgaben">
+                <div class="big-number">@todoCount</div>
+                <div class="muted">@todoDetails</div>
+                <ul class="todo-mini">
+                    @foreach (var title in todoTitles)
+                    {
+                        <li>☐ @title</li>
+                    }
+                </ul>
+            </a>
+        </Tile>
+
         @if (sportUnlocked)
         {
             <Tile Title="Sport · 7 Tage" Class="span-third">
@@ -117,6 +131,9 @@
     private List<EventItem> today = [];
     private List<EventItem> upcoming = [];
     private List<QuoteItem> quotes = [];
+    private string todoCount = "–";
+    private string todoDetails = string.Empty;
+    private List<string> todoTitles = [];
     private string sportSummary = "–";
     private string sportDetails = string.Empty;
     private string marketSource = string.Empty;
@@ -161,6 +178,14 @@
             today = events.Where(x => x.Event.Schedule.SortKeyUtc < todayRange.EndUtc).Select(x => EventItem.From(x.Calendar, x.Event, includeDate: false)).ToList();
             upcoming = events.Where(x => x.Event.Schedule.SortKeyUtc >= todayRange.EndUtc).Take(5).Select(x => EventItem.From(x.Calendar, x.Event, includeDate: true)).ToList();
             loaded = true;
+            StateHasChanged();
+
+            var agenda = LifeDashboard.Core.Todos.TodoAgenda.From(await Todos.GetAllAsync(), DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Clock.UtcNow, Clock.LocalTimeZone).Date), Clock.UtcNow);
+            todoCount = agenda.DueNow.Count.ToString(CultureInfo.InvariantCulture);
+            todoDetails = agenda.DueNow.Count == 0
+                ? (agenda.OpenCount == 0 ? "Nichts offen" : $"heute nichts fällig · {agenda.OpenCount} offen")
+                : $"fällig{(agenda.Overdue.Count > 0 ? $", {agenda.Overdue.Count} überfällig" : string.Empty)} · {agenda.OpenCount} offen";
+            todoTitles = agenda.DueNow.Take(3).Select(t => t.Title).ToList();
             StateHasChanged();
 
             var week = sportUnlocked ? await Activities.GetActivitiesAsync(Clock.UtcNow.AddDays(-7)) : null;

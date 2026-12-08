@@ -74,10 +74,12 @@ builder.Services.AddSingleton<IMailTransport, SmtpMailTransport>();
 builder.Services.AddSingleton(_ => new MailLog(Path.Combine(dataDirectory, "mail-log.db3")));
 builder.Services.AddSingleton<MailSender>();
 
-// Hintergrunddienste laufen für alle aktiven Konten: Digest zu den eingestellten Uhrzeiten, Strava-Abgleich.
+// Hintergrunddienste laufen für alle aktiven Konten: Digest zu den eingestellten Uhrzeiten, Strava-Abgleich, Aufgaben-Erinnerungen.
 builder.Services.AddSingleton<DigestPushService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<DigestPushService>());
 builder.Services.AddHostedService<StravaSyncService>();
+builder.Services.AddSingleton<TodoReminderService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<TodoReminderService>());
 
 // Login: E-Mail + Passwort, Cookie. Bei jeder Anfrage wird geprüft, ob das Konto noch aktiv ist.
 builder.Services.AddSingleton<LoginThrottle>();

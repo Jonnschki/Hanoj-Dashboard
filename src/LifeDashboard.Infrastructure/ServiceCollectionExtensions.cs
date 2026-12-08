@@ -191,6 +191,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddActivities(this IServiceCollection services, IConfiguration configuration, SignInMode signIn = SignInMode.Desktop)
     {
         services.AddSingleton<Persistence.SqliteActivityStore>();
+        services.AddSingleton<Persistence.SqliteTodoStore>();
         var app = configuration.GetSection(AppOptions.Section).Get<AppOptions>() ?? new AppOptions();
         if (app.UseDemoData)
         {

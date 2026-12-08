@@ -6,7 +6,7 @@ namespace LifeDashboard.Web.Users;
 /// Benutzerverwaltung für Admins: Konten sperren, entsperren und löschen.
 /// Jede Aktion prüft selbst, dass ein Admin sie auslöst, und niemand kann sich selbst aussperren.
 /// </summary>
-public sealed class AccountAdminService(AccountStore accounts, UserDirectory users, DataLocation data, ILogger<AccountAdminService> logger)
+public sealed class AccountAdminService(AccountStore accounts, UserDirectory users, ILogger<AccountAdminService> logger)
 {
     public IReadOnlyList<Account> All => [.. accounts.All.OrderByDescending(a => a.Role).ThenBy(a => a.Email, StringComparer.Ordinal)];
 
@@ -46,19 +46,10 @@ public sealed class AccountAdminService(AccountStore accounts, UserDirectory use
             return Failure("Das Konto gibt es nicht mehr.");
         }
 
-        await users.CloseAsync(id!).ConfigureAwait(false);
-        var directory = data.UserDirectory(id!);
-        try
-        {
-            if (Directory.Exists(directory))
-            {
-                Directory.Delete(directory, recursive: true);
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        if (!await users.DeleteDataAsync(id!).ConfigureAwait(false))
         {
             // Konto ist weg (kein Login, keine Dienste mehr); der Ordner bleibt nur als Datei-Rest liegen.
-            logger.LogWarning("Daten eines gelöschten Kontos konnten nicht entfernt werden: {Type}", ex.GetType().Name);
+            logger.LogWarning("Daten eines gelöschten Kontos konnten nicht ganz entfernt werden");
             return Result.Success();
         }
 

@@ -14,6 +14,12 @@ public sealed record DigestContent(
     IReadOnlyList<NewsStory> Headlines,
     string MarketSource)
 {
+    /// <summary>Heute oder früher fällige, offene Aufgaben.</summary>
+    public IReadOnlyList<LifeDashboard.Core.Todos.TodoItem> Todos { get; init; } = [];
+
+    /// <summary>Kurzzeile zu den fälligen Aufgaben, null ohne.</summary>
+    public string? TodoLine { get; init; }
+
     /// <summary>Sportzeile (Wochenziel, Serie, letzte Einheit), null ohne Aktivitäten.</summary>
     public string? SportLine { get; init; }
 
@@ -38,6 +44,11 @@ public sealed record DigestContent(
             }
 
             sb.Append(Digest.ToNotificationText());
+            if (TodoLine is not null)
+            {
+                sb.Append('\n').Append(TodoLine);
+            }
+
             if (SportLine is not null)
             {
                 sb.Append('\n').Append(SportLine);
@@ -49,7 +60,7 @@ public sealed record DigestContent(
 }
 
 /// <summary>Stellt den Digest zusammen (für Digest-Seite und Zeitplaner). Netzwerkfehler führen zu einem Digest ohne den jeweiligen Teil.</summary>
-public sealed class DigestService(SyncCoordinator sync, DailyDigestBuilder builder, IMarketDataProvider markets, NewsCoordinator news, IActivityProvider activities, IClock clock, ILogger<DigestService> logger)
+public sealed class DigestService(SyncCoordinator sync, DailyDigestBuilder builder, IMarketDataProvider markets, NewsCoordinator news, IActivityProvider activities, LifeDashboard.Infrastructure.Persistence.SqliteTodoStore todos, IClock clock, ILogger<DigestService> logger)
 {
     public Task<DigestContent> BuildAsync(CancellationToken ct = default) => BuildAsync([], ct);
 
@@ -90,6 +101,12 @@ public sealed class DigestService(SyncCoordinator sync, DailyDigestBuilder build
             logger.LogInformation("Digest ohne Sport: {Error}", ex.HttpRequestError);
         }
 
-        return new DigestContent(digest, todays, headlines, quotes.IsSuccess ? markets.Name : "Kurse nicht verfügbar") { SportLine = sportLine };
+        var agenda = LifeDashboard.Core.Todos.TodoAgenda.From(await todos.GetAllAsync(), digest.Date, clock.UtcNow);
+        return new DigestContent(digest, todays, headlines, quotes.IsSuccess ? markets.Name : "Kurse nicht verfügbar")
+        {
+            SportLine = sportLine,
+            Todos = agenda.DueNow,
+            TodoLine = agenda.DigestLine(),
+        };
     }
 }
