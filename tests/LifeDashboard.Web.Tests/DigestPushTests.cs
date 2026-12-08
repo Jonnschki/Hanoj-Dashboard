@@ -154,4 +154,38 @@ public sealed class DigestPushTests : IDisposable
 
         pushes.Bodies.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task Due_todo_reminds_once_by_push_and_shows_in_the_digest()
+    {
+        var (service, clock, phone) = await ArrangeAsync(s => s with { DigestTimes = [Slot], DigestMailEnabled = true, DigestSources = ["Bloomberg"], DigestHeadlineCount = 1 });
+        using var _ = phone;
+        var store = factory.UserServices().GetRequiredService<LifeDashboard.Infrastructure.Persistence.SqliteTodoStore>();
+        var realToday = DateOnly.FromDateTime(DateTime.Now); // Digest nutzt die echte Uhr des Benutzer-Containers
+        var call = LifeDashboard.Core.Todos.TodoItem.Create("Steuerberater anrufen", DateOnly.FromDateTime(Now.UtcDateTime), Slot, Now.AddDays(-1)).Value;
+        var old = LifeDashboard.Core.Todos.TodoItem.Create("Reifen wechseln", realToday.AddDays(-2), null, Now.AddDays(-3)).Value;
+        var dentist = LifeDashboard.Core.Todos.TodoItem.Create("Zahnarzt", realToday, null, Now.AddDays(-1)).Value;
+        var later = LifeDashboard.Core.Todos.TodoItem.Create("Urlaub buchen", realToday.AddDays(5), null, Now.AddDays(-1)).Value;
+        foreach (var todo in new[] { call, old, dentist, later })
+        {
+            await store.SaveAsync(todo);
+        }
+
+        var reminders = new TodoReminderService(factory.Services.GetRequiredService<UserDirectory>(), clock, NullLogger<TodoReminderService>.Instance);
+        (await reminders.RunOnceAsync(CancellationToken.None)).Should().Be(1);
+        (await reminders.RunOnceAsync(CancellationToken.None)).Should().Be(0, "jede Aufgabe erinnert nur einmal");
+        var reminder = Payload(phone, pushes.Bodies.Should().ContainSingle().Subject);
+        reminder.GetProperty("title").GetString().Should().Be("Aufgabe fällig");
+        reminder.GetProperty("body").GetString().Should().Be("Steuerberater anrufen");
+        reminder.GetProperty("url").GetString().Should().Be("/aufgaben");
+
+        (await service.RunOnceAsync(CancellationToken.None)).Should().Be(Slot);
+        Payload(phone, pushes.Bodies[1]).GetProperty("body").GetString()
+            .Should().Contain("Aufgaben: 2 fällig (1 überfällig) · Reifen wechseln, Zahnarzt").And.NotContain("Urlaub");
+        var mail = mails.Sent.Should().ContainSingle().Subject;
+        mail.TextBody.Should().Contain("AUFGABEN").And.Contain("[ ] Reifen wechseln (seit 2 Tagen)").And.Contain("[ ] Zahnarzt (Heute)").And.NotContain("Urlaub").And.NotContain("Steuerberater", "erst morgen fällig");
+
+        await store.SetDoneAsync(old.Id, true, Now);
+        (await factory.UserServices().GetRequiredService<DigestService>().BuildAsync()).Todos.Select(t => t.Title).Should().Equal("Zahnarzt");
+    }
 }

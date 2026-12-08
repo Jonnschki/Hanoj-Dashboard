@@ -59,6 +59,18 @@
         </ul>
     </Tile>
 
+    @if (todos.Count > 0)
+    {
+        <Tile Title="Aufgaben">
+            <ul class="list">
+                @foreach (var (title, due, overdue) in todos)
+                {
+                    <li><a href="aufgaben">☐ @title</a> <span class="muted small @(overdue ? "error" : "")">· @due</span></li>
+                }
+            </ul>
+        </Tile>
+    }
+
     <Tile Title="Märkte">
         <table class="quotes">
             @foreach (var q in quotes)
@@ -82,6 +94,7 @@
     private string headline = string.Empty;
     private string status = string.Empty;
     private string? sportLine;
+    private List<(string Title, string Due, bool Overdue)> todos = [];
     private bool isBusy;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -105,6 +118,7 @@
             headline = content.NotificationText;
             status = $"Märkte: {content.MarketSource}";
             sportLine = content.SportLine;
+            todos = content.Todos.Select(t => (t.Title, TodoDisplay.Due(t, content.Digest.Date), t.DueDate < content.Digest.Date)).ToList();
         }
         finally
         {

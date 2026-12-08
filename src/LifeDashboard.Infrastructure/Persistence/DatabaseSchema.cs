@@ -70,6 +70,22 @@ public static class DatabaseSchema
             """,
             "CREATE INDEX IX_Activity_Start ON Activity (StartUtcTicks DESC)",
         ],
+
+        // Version 3: Aufgaben (To-dos). DueDate "yyyy-MM-dd", DueTime "HH:mm" (lokal), beide optional.
+        [
+            """
+            CREATE TABLE Todo (
+                Id               TEXT    PRIMARY KEY,
+                Title            TEXT    NOT NULL,
+                DueDate          TEXT    NULL,
+                DueTime          TEXT    NULL,
+                CreatedUtcTicks  INTEGER NOT NULL,
+                DoneUtcTicks     INTEGER NULL,
+                ReminderSent     INTEGER NOT NULL
+            )
+            """,
+            "CREATE INDEX IX_Todo_Due ON Todo (DoneUtcTicks, DueDate)",
+        ],
     ];
 
     /// <summary>Aktuelle Zielversion.</summary>

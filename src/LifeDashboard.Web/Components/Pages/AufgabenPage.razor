@@ -1,0 +1,154 @@
+@page "/aufgaben"
+@using LifeDashboard.Core.Todos
+@using LifeDashboard.Infrastructure.Persistence
+@inject SqliteTodoStore Store
+@inject IClock Clock
+
+<PageTitle>Aufgaben · Life Dashboard</PageTitle>
+
+<div class="page narrow">
+    <h1 class="page-title">Aufgaben</h1>
+
+    <Tile>
+        <form class="todo-add" @onsubmit="AddAsync">
+            <input class="input todo-title" placeholder="Neue Aufgabe …" maxlength="@TodoItem.MaxTitleLength" @bind="newTitle" aria-label="Titel" />
+            <div class="todo-due">
+                <input class="input" type="date" @bind="newDate" aria-label="Fällig am" />
+                <input class="input" type="time" @bind="newTime" aria-label="Uhrzeit (Erinnerung)" />
+                <button class="btn btn-primary" type="submit" disabled="@isBusy">Hinzufügen</button>
+            </div>
+            <div class="chips">
+                <button type="button" class="chip @(newDate == Today ? "active" : "")" @onclick="() => newDate = Today">Heute</button>
+                <button type="button" class="chip @(newDate == Today.AddDays(1) ? "active" : "")" @onclick="() => newDate = Today.AddDays(1)">Morgen</button>
+                <button type="button" class="chip @(newDate is null ? "active" : "")" @onclick="() => { newDate = null; newTime = null; }">Ohne Datum</button>
+            </div>
+            <p class="muted small">Mit Uhrzeit kommt zur fälligen Zeit eine Push-Erinnerung. Fällige Aufgaben stehen auch im Digest.</p>
+        </form>
+        @if (!string.IsNullOrEmpty(message))
+        {
+            <p class="notice notice-error" role="status">@message</p>
+        }
+    </Tile>
+
+    @if (agenda is not null)
+    {
+        @Section("Überfällig", agenda.Overdue, "overdue")
+        @Section("Heute", agenda.Today, null)
+        @Section("Demnächst", agenda.Upcoming, null)
+        @Section("Ohne Datum", agenda.Someday, null)
+        @if (agenda.OpenCount == 0)
+        {
+            <Tile><p class="muted">Nichts zu tun 🎉</p></Tile>
+        }
+
+        @if (agenda.RecentlyDone.Count > 0)
+        {
+            <Tile Title="Erledigt (7 Tage)">
+                <ul class="list todo-list">
+                    @foreach (var todo in agenda.RecentlyDone)
+                    {
+                        <li class="todo done">
+                            <input type="checkbox" checked aria-label="Wieder öffnen" @onchange="() => SetDoneAsync(todo, false)" />
+                            <span class="todo-text">@todo.Title</span>
+                            <button class="icon-button" title="Löschen" aria-label="Löschen" @onclick="() => DeleteAsync(todo)">✕</button>
+                        </li>
+                    }
+                </ul>
+            </Tile>
+        }
+    }
+</div>
+
+@code {
+    private TodoAgenda? agenda;
+    private string newTitle = string.Empty;
+    private DateOnly? newDate;
+    private TimeOnly? newTime;
+    private string? message;
+    private bool isBusy;
+
+    private DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Clock.UtcNow, Clock.LocalTimeZone).Date);
+
+    protected override async Task OnInitializedAsync()
+    {
+        newDate = Today;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => agenda = TodoAgenda.From(await Store.GetAllAsync(), Today, Clock.UtcNow);
+
+    private RenderFragment Section(string title, IReadOnlyList<TodoItem> items, string? css) => __builder =>
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        <Tile Title="@($"{title} · {items.Count}")" Class="@css">
+            <ul class="list todo-list">
+                @foreach (var todo in items)
+                {
+                    <li class="todo">
+                        <input type="checkbox" aria-label="Erledigt" @onchange="() => SetDoneAsync(todo, true)" />
+                        <span class="todo-text">
+                            <span>@todo.Title</span>
+                            <span class="muted small @(todo.DueDate < Today ? "error" : "")">@TodoDisplay.Due(todo, Today)@(todo.DueTime is not null ? " · 🔔" : "")</span>
+                        </span>
+                        @if (todo.DueDate is null || todo.DueDate <= Today)
+                        {
+                            <button class="btn btn-secondary btn-small" title="Auf morgen verschieben" @onclick="() => PostponeAsync(todo)">Morgen</button>
+                        }
+                        <button class="icon-button" title="Löschen" aria-label="Löschen" @onclick="() => DeleteAsync(todo)">✕</button>
+                    </li>
+                }
+            </ul>
+        </Tile>
+    };
+
+    private async Task AddAsync()
+    {
+        isBusy = true;
+        try
+        {
+            var created = TodoItem.Create(newTitle, newDate, newTime, Clock.UtcNow);
+            if (created.IsFailure)
+            {
+                message = created.Error.Message;
+                return;
+            }
+
+            await Store.SaveAsync(created.Value);
+            message = null;
+            newTitle = string.Empty;
+            newTime = null;
+            await LoadAsync();
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private async Task SetDoneAsync(TodoItem todo, bool done)
+    {
+        await Store.SetDoneAsync(todo.Id, done, Clock.UtcNow);
+        await LoadAsync();
+    }
+
+    private async Task PostponeAsync(TodoItem todo)
+    {
+        var moved = todo.Edit(todo.Title, Today.AddDays(1), todo.DueTime);
+        if (moved.IsSuccess)
+        {
+            await Store.SaveAsync(moved.Value);
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(TodoItem todo)
+    {
+        await Store.DeleteAsync(todo.Id);
+        await LoadAsync();
+    }
+}

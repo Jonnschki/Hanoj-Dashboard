@@ -109,6 +109,19 @@ public static class MailTemplates
             text.Append(CultureInfo.InvariantCulture, $"{item.When}  {item.Title} ({item.CalendarName})\n");
         }
 
+        if (content.Todos.Count > 0)
+        {
+            html.Append(Heading("Aufgaben"));
+            text.Append("\nAUFGABEN\n");
+            var today = content.Digest.Date;
+            foreach (var todo in content.Todos)
+            {
+                var when = TodoDisplay.Due(todo, today);
+                html.Append(CultureInfo.InvariantCulture, $"<p style=\"margin:0 0 8px\">☐ <strong>{Encode(todo.Title)}</strong> <span style=\"color:{(todo.DueDate < today ? "#D70015" : "#8E8E93")};font-size:13px\">· {Encode(when)}</span></p>");
+                text.Append(CultureInfo.InvariantCulture, $"[ ] {todo.Title} ({when})\n");
+            }
+        }
+
         if (content.Digest.Quotes.Count > 0)
         {
             html.Append(Heading("Märkte")).Append("<table role=\"presentation\" width=\"100%\" style=\"border-collapse:collapse;font-size:14px\">");

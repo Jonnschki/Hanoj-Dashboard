@@ -35,24 +35,56 @@ public sealed record UserServicesHook(Action<IServiceCollection> Configure);
 public sealed class UserDirectory(IServiceProvider root, AccountStore accounts, DataLocation data, IEnumerable<UserServicesHook> hooks) : IAsyncDisposable
 {
     private readonly ConcurrentDictionary<string, Lazy<ServiceProvider>> _containers = new(StringComparer.Ordinal);
+    private readonly Lock _gate = new();
 
     /// <summary>Container eines aktiven Kontos.</summary>
     public IServiceProvider For(Account account)
     {
         ArgumentNullException.ThrowIfNull(account);
+
         // Gegen den aktuellen Stand prüfen: Ein in einer Verbindung zwischengespeichertes Konto kann inzwischen
         // gesperrt oder gelöscht sein und darf dann keinen (neuen) Container bekommen.
-        if (accounts.Find(account.Id) is not { IsActive: true })
+        if (_containers.TryGetValue(account.Id, out var existing) && existing.IsValueCreated)
         {
-            throw new InvalidOperationException("Konto ist nicht aktiv.");
+            return IsActive(account.Id) ? existing.Value : throw new InvalidOperationException("Konto ist nicht aktiv.");
         }
 
-        return _containers.GetOrAdd(account.Id, _ => new Lazy<ServiceProvider>(() => Build(new UserIdentity(account.Id, account.Email)))).Value;
+        // Aufbau unter einer Sperre, damit Löschen (DeleteDataAsync) nicht mit einem halb fertigen Container
+        // zusammenfällt, der den Datenordner gleich wieder anlegt.
+        lock (_gate)
+        {
+            if (!IsActive(account.Id))
+            {
+                throw new InvalidOperationException("Konto ist nicht aktiv.");
+            }
+
+            return _containers.GetOrAdd(account.Id, _ => new Lazy<ServiceProvider>(() => Build(new UserIdentity(account.Id, account.Email)))).Value;
+        }
     }
 
-    /// <summary>Alle aktiven Konten mit ihren Diensten (für Hintergrunddienste wie Digest und Strava).</summary>
+    /// <summary>
+    /// Alle aktiven Konten mit ihren Diensten (für Hintergrunddienste wie Digest und Strava).
+    /// Ein Konto, das währenddessen gesperrt oder gelöscht wird, fällt einfach weg.
+    /// </summary>
     public IReadOnlyList<(Account Account, IServiceProvider Services)> Active()
-        => [.. accounts.All.Where(a => a.IsActive).Select(a => (a, For(a)))];
+    {
+        var result = new List<(Account, IServiceProvider)>();
+        foreach (var account in accounts.All.Where(a => a.IsActive))
+        {
+            try
+            {
+                result.Add((account, For(account)));
+            }
+            catch (InvalidOperationException) when (!IsActive(account.Id))
+            {
+                // gerade gesperrt oder gelöscht
+            }
+        }
+
+        return result;
+    }
+
+    private bool IsActive(string id) => accounts.Find(id) is { IsActive: true };
 
     private ServiceProvider Build(UserIdentity user)
     {
@@ -98,13 +130,54 @@ public sealed class UserDirectory(IServiceProvider root, AccountStore accounts, 
         return provider;
     }
 
-    /// <summary>Container eines Kontos schließen (z. B. nach dem Löschen).</summary>
+    /// <summary>Container eines Kontos schließen (z. B. nach dem Sperren).</summary>
     public async Task CloseAsync(string id)
     {
-        if (_containers.TryRemove(id, out var container) && container.IsValueCreated)
+        Lazy<ServiceProvider>? container;
+        lock (_gate)
+        {
+            // Unter der Sperre: ein gerade laufender Aufbau ist danach fertig und wird hier mit entfernt.
+            _containers.TryRemove(id, out container);
+        }
+
+        if (container is { IsValueCreated: true })
         {
             await container.Value.DisposeAsync().ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Schließt den Container eines gelöschten Kontos und entfernt seinen Datenordner. Das Konto muss vorher aus
+    /// <see cref="AccountStore"/> entfernt sein, sonst könnte ein Hintergrunddienst den Ordner gleich wieder anlegen.
+    /// Liefert false, wenn der Ordner (z. B. wegen einer noch offenen Datei) nicht ganz entfernt werden konnte.
+    /// </summary>
+    public async Task<bool> DeleteDataAsync(string id)
+    {
+        if (accounts.Find(id) is not null)
+        {
+            throw new InvalidOperationException("Konto zuerst entfernen.");
+        }
+
+        await CloseAsync(id).ConfigureAwait(false);
+        var directory = data.UserDirectory(id);
+        for (var attempt = 1; Directory.Exists(directory); attempt++)
+        {
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < 10)
+            {
+                // Ein Hintergrunddienst kann eine Datei noch einen Augenblick offen haben.
+                await Task.Delay(TimeSpan.FromMilliseconds(200)).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public async ValueTask DisposeAsync()
