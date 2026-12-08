@@ -6,6 +6,7 @@
 @inject IMarketDataProvider Markets
 @inject NewsCoordinator News
 @inject IClock Clock
+@inject LifeDashboard.Web.Accounts.SportAccess SportAccess
 
 <PageTitle>Dashboard · Life Dashboard</PageTitle>
 
@@ -78,12 +79,15 @@
             </ul>
         </Tile>
 
-        <Tile Title="Sport · 7 Tage" Class="span-third">
-            <a class="tile-link" href="sport">
-                <div class="big-number">@sportSummary</div>
-                <div class="muted">@sportDetails</div>
-            </a>
-        </Tile>
+        @if (sportUnlocked)
+        {
+            <Tile Title="Sport · 7 Tage" Class="span-third">
+                <a class="tile-link" href="sport">
+                    <div class="big-number">@sportSummary</div>
+                    <div class="muted">@sportDetails</div>
+                </a>
+            </Tile>
+        }
 
         <Tile Title="Märkte" Class="span-third">
             <table class="quotes">
@@ -121,8 +125,13 @@
     private bool isBusy;
     private bool loaded;
 
-    protected override void OnInitialized()
-        => greeting = Greeting.For(TimeZoneInfo.ConvertTime(Clock.UtcNow, Clock.LocalTimeZone));
+    private bool sportUnlocked;
+
+    protected override async Task OnInitializedAsync()
+    {
+        greeting = Greeting.For(TimeZoneInfo.ConvertTime(Clock.UtcNow, Clock.LocalTimeZone));
+        sportUnlocked = await SportAccess.IsUnlockedAsync();
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -154,8 +163,8 @@
             loaded = true;
             StateHasChanged();
 
-            var week = await Activities.GetActivitiesAsync(Clock.UtcNow.AddDays(-7));
-            if (week.IsSuccess)
+            var week = sportUnlocked ? await Activities.GetActivitiesAsync(Clock.UtcNow.AddDays(-7)) : null;
+            if (week is { IsSuccess: true })
             {
                 var km = week.Value.Sum(a => a.DistanceMeters) / 1000d;
                 var time = TimeSpan.FromSeconds(week.Value.Sum(a => a.MovingTime.TotalSeconds));

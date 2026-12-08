@@ -7,6 +7,8 @@
 @inject SyncCoordinator Sync
 @inject IServiceProvider Services
 @inject IOptions<WebOptions> Options
+@inject LifeDashboard.Web.Accounts.SportAccess SportAccess
+@inject NavigationManager Navigation
 
 <Tile Title="Strava &amp; Sport">
     <div class="form">
@@ -14,24 +16,33 @@
             Eigene API-App auf <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener noreferrer">strava.com/settings/api</a>
             anlegen. Als <strong>Authorization Callback Domain</strong> dort <code>@callbackDomain</code> eintragen.
             Danach Client-ID und Client-Secret hier speichern und oben bei „Konten“ Strava verbinden.
+            Hinweis: Strava gibt die API seit Juni 2026 nur mit aktivem Strava-Abo frei. Solange Strava nicht verbunden ist,
+            bleiben Sport-Seite, Sport-Kachel und Sport-Export gesperrt.
         </p>
         <span class="muted">@credentialStatus</span>
         <input class="input" inputmode="numeric" autocomplete="off" placeholder="Client-ID (Zahl)" @bind="clientId" />
         <input class="input" type="password" autocomplete="off" placeholder="Client-Secret (40 Zeichen)" @bind="clientSecret" />
         <button class="btn btn-secondary" @onclick="SaveCredentialsAsync">Zugangsdaten speichern</button>
 
-        <strong>Wochenziel (Einheiten pro Woche)</strong>
-        <select class="input" @bind="weeklyGoal" @bind:after="SaveGoalAsync">
-            @for (var n = 1; n <= 7; n++)
-            {
-                <option value="@n">@n</option>
-            }
-        </select>
-
-        <span class="muted">@syncStatus</span>
-        @if (canSync)
+        @if (!unlocked)
         {
-            <button class="btn btn-secondary" @onclick="SyncNowAsync" disabled="@isSyncing">@(isSyncing ? "Gleicht ab …" : "Jetzt abgleichen")</button>
+            <p class="muted" role="status">@lockedMessage</p>
+        }
+        else
+        {
+            <strong>Wochenziel (Einheiten pro Woche)</strong>
+            <select class="input" @bind="weeklyGoal" @bind:after="SaveGoalAsync">
+                @for (var n = 1; n <= 7; n++)
+                {
+                    <option value="@n">@n</option>
+                }
+            </select>
+
+            <span class="muted">@syncStatus</span>
+            @if (canSync)
+            {
+                <button class="btn btn-secondary" @onclick="SyncNowAsync" disabled="@isSyncing">@(isSyncing ? "Gleicht ab …" : "Jetzt abgleichen")</button>
+            }
         }
         @if (!string.IsNullOrEmpty(message))
         {
@@ -54,6 +65,8 @@
     private string message = string.Empty;
     private bool canSync;
     private bool isSyncing;
+    private bool unlocked;
+    private string lockedMessage = string.Empty;
 
     protected override void OnInitialized()
     {
@@ -77,6 +90,7 @@
             ? $"Eigene Zugangsdaten gespeichert (Client-ID {stored.ClientId}). Zum Ändern neu eingeben."
             : "Noch keine eigenen Zugangsdaten (es gilt die Server-Konfiguration, falls vorhanden).";
         weeklyGoal = Math.Clamp((await Sync.GetUserSettingsAsync()).SportWeeklyGoal, 1, 7);
+        await RefreshLockAsync();
         await RefreshStatusAsync();
         StateHasChanged();
     }
@@ -100,8 +114,15 @@
             return;
         }
 
-        credentialStatus = $"Eigene Zugangsdaten gespeichert (Client-ID {clientId.Trim()}). Zum Ändern neu eingeben.";
-        message = "Gespeichert. Jetzt oben bei „Konten“ Strava verbinden.";
+        // Seite neu laden, damit „Konten“ jetzt „Verbinden“ anbietet.
+        Navigation.NavigateTo($"einstellungen?meldung={Uri.EscapeDataString("Gespeichert. Jetzt oben bei „Konten“ Strava verbinden.")}", forceLoad: true);
+    }
+
+    private async Task RefreshLockAsync()
+    {
+        var status = await SportAccess.GetStatusAsync();
+        unlocked = LifeDashboard.Web.Accounts.SportAccess.IsUnlocked(status);
+        lockedMessage = LifeDashboard.Web.Accounts.SportAccess.LockedMessage(status);
     }
 
     private async Task SaveGoalAsync()

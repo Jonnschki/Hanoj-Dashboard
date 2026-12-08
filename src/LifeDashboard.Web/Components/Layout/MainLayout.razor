@@ -1,4 +1,5 @@
 @inherits LayoutComponentBase
+@inject LifeDashboard.Web.Accounts.SportAccess SportAccess
 @*
     Navigation wie in der App:
     - Breite Bildschirme (PC): fest angedockte linke Leiste mit allen Seiten inkl. Sport und Einstellungen.
@@ -11,7 +12,7 @@
             <div class="brand-title">Life Dashboard</div>
             <div class="muted">Alles im Kalender.</div>
         </div>
-        @foreach (var item in Items)
+        @foreach (var item in Items.Where(i => i.Href != "sport" || sportUnlocked))
         {
             <NavLink class="side-link" href="@item.Href" Match="@(item.Href == "" ? NavLinkMatch.All : NavLinkMatch.Prefix)">
                 <span class="icon" style="--icon: url('icons/@(item.Icon).svg')"></span>@item.Title
@@ -45,6 +46,10 @@
 </div>
 
 @code {
+    private bool sportUnlocked;
+
+    protected override async Task OnInitializedAsync() => sportUnlocked = await SportAccess.IsUnlockedAsync();
+
     private sealed record NavItem(string Title, string Href, string Icon, bool OnPhone);
 
     private static readonly NavItem[] Items =

@@ -167,6 +167,12 @@ Nach dem Ändern der `.env`: `docker compose up -d app`.
 > Falls Google die `ts.net`-Adresse ablehnt, steht die Meldung direkt in der Google-Konsole beim Speichern der URI.
 
 ### Strava, Hevy und Auswertungen
+- **Strava-Abo nötig**: Seit Juni 2026 gibt Strava die API auch für die eigene API-App nur mit aktivem Strava-Abo frei.
+- **Sperre**: Solange Strava nicht eingerichtet *und* verbunden ist, ist Sport gesperrt (`Accounts/SportAccess.cs`,
+  einzige Stelle der Entscheidung): kein Menüpunkt und keine Dashboard-Kachel, die Sport-Seite zeigt nur einen Hinweis,
+  `/export/sport.xlsx` leitet mit Meldung zurück, unter Einstellungen fehlen Zielkalender, Sport-Export, Wochenziel und
+  „Jetzt abgleichen“. Ohne Client-ID/Secret bietet „Konten“ für Strava kein „Verbinden“ an. Der Digest lässt die
+  Sport-Zeile ohne Verbindung ohnehin weg. Im Demo-Modus ist Sport immer frei.
 - Aktivitäten werden alle 30 Minuten abgeglichen und in der Datenbank gespeichert (Tabelle `Activity`; beim ersten Mal
   12 Monate zurück). Seiten und Digest lesen aus diesem Speicher, nicht direkt aus Strava.
 - **Hevy**: Die Strava-API liefert Sätze und Wiederholungen nicht strukturiert. Gelesen wird deshalb die Beschreibung,

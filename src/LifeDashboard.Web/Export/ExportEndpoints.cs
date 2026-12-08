@@ -29,8 +29,14 @@ public static class ExportEndpoints
         return await FileAsync("Termine", exporter, clock, (e, s) => e.ExportEventsAsync(events.Select(x => x.Event), s, ct));
     }
 
-    private static async Task<IResult> SportAsync(IActivityProvider activities, IEnumerable<IExportService> exporters, IClock clock, CancellationToken ct)
+    private static async Task<IResult> SportAsync(IActivityProvider activities, IEnumerable<IExportService> exporters, IClock clock, Accounts.SportAccess access, CancellationToken ct)
     {
+        var status = await access.GetStatusAsync();
+        if (!Accounts.SportAccess.IsUnlocked(status))
+        {
+            return Message(Accounts.SportAccess.LockedMessage(status));
+        }
+
         var result = await activities.GetActivitiesAsync(clock.UtcNow.AddDays(-365), ct);
         if (result.IsFailure)
         {
