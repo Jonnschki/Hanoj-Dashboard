@@ -28,7 +28,7 @@ public sealed class MailOptions
     {
         var host = Host?.Trim();
         var user = UserName?.Trim();
-        if (string.IsNullOrEmpty(host) || Port is < 1 or > 65535 || !MailStore.IsAddress(user))
+        if (string.IsNullOrEmpty(host) || Port is < 1 or > 65535 || !Security.OneTimeToken.IsAddress(user))
         {
             return null;
         }

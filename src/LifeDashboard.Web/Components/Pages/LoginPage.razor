@@ -2,13 +2,8 @@
 @attribute [AllowAnonymous]
 @attribute [ExcludeFromInteractiveRouting]
 @layout LoginLayout
-@using System.Security.Claims
-@using LifeDashboard.Web.Security
-@using Microsoft.AspNetCore.Authentication
-@using Microsoft.AspNetCore.Authentication.Cookies
-@using Microsoft.Extensions.Options
-@inject LoginThrottle Throttle
-@inject IOptions<AuthOptions> Auth
+@using LifeDashboard.Web.Users
+@inject AccountService Accounts
 @inject NavigationManager Navigation
 @inject ILogger<LoginPage> Logger
 
@@ -16,12 +11,19 @@
 
 <section class="tile login-box">
     <h1 class="page-title">Life Dashboard</h1>
-    <p class="muted">Bitte mit deinem Passwort anmelden.</p>
+    <p class="muted">Mit deinem Konto anmelden.</p>
+
+    @if (Notice is not null)
+    {
+        <p class="notice" role="status">@Notice</p>
+    }
 
     <form method="post" @formname="login" @onsubmit="SignInAsync">
         <AntiforgeryToken />
+        <label for="email" class="label">E-Mail-Adresse</label>
+        <input id="email" name="Email" type="email" autocomplete="username" required autofocus class="input" value="@Email" />
         <label for="password" class="label">Passwort</label>
-        <input id="password" name="Password" type="password" autocomplete="current-password" required autofocus class="input" />
+        <input id="password" name="Password" type="password" autocomplete="current-password" required class="input" />
         <input type="hidden" name="ReturnUrl" value="@ReturnUrl" />
         <button type="submit" class="btn btn-primary btn-wide">Anmelden</button>
     </form>
@@ -30,11 +32,19 @@
     {
         <p class="error" role="alert">@Message</p>
     }
+
+    <nav class="login-links">
+        <a href="registrieren">Konto anlegen</a>
+        <a href="passwort-vergessen">Passwort vergessen?</a>
+    </nav>
 </section>
 
 @code {
     [CascadingParameter]
     private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm(FormName = "login", Name = "Email")]
+    private string? Email { get; set; }
 
     [SupplyParameterFromForm(FormName = "login", Name = "Password")]
     private string? Password { get; set; }
@@ -45,38 +55,29 @@
     [SupplyParameterFromForm(FormName = "login", Name = "ReturnUrl")]
     private string? FormReturnUrl { get; set; }
 
+    /// <summary>Hinweis nach einer Weiterleitung (z. B. "Konto bestätigt").</summary>
+    [SupplyParameterFromQuery(Name = "meldung")]
+    private string? Notice { get; set; }
+
     private string? ReturnUrl => FormReturnUrl ?? QueryReturnUrl;
 
     private string? Message { get; set; }
 
     private async Task SignInAsync()
     {
-        if (Throttle.IsLocked(out var remaining))
+        var result = Accounts.SignIn(Email, Password);
+        if (result.IsFailure)
         {
-            Message = $"Zu viele Fehlversuche. Bitte in {Math.Ceiling(remaining.TotalMinutes)} Minuten erneut versuchen.";
+            if (result.Error.Code == "login.wrong")
+            {
+                Logger.LogWarning("Fehlgeschlagener Login von {Ip}", HttpContext.Connection.RemoteIpAddress);
+            }
+
+            Message = result.Error.Message;
             return;
         }
 
-        if (!PasswordHash.LooksValid(Auth.Value.PasswordHash))
-        {
-            Message = "Auf dem Server ist noch kein Passwort eingerichtet (siehe README, deploy/set-password.sh).";
-            return;
-        }
-
-        if (!PasswordHash.Verify(Password, Auth.Value.PasswordHash))
-        {
-            Throttle.RegisterFailure();
-            Logger.LogWarning("Fehlgeschlagener Login von {Ip}", HttpContext.Connection.RemoteIpAddress);
-            Message = "Passwort falsch.";
-            return;
-        }
-
-        Throttle.Reset();
-        var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, "Besitzer")], CookieAuthenticationDefaults.AuthenticationScheme);
-        await HttpContext.SignInAsync(
-            CookieAuthenticationDefaults.AuthenticationScheme,
-            new ClaimsPrincipal(identity),
-            new AuthenticationProperties { IsPersistent = true });
+        await AccountEndpoints.SignInAsync(HttpContext, result.Value);
         Navigation.NavigateTo(SafeReturnUrl(ReturnUrl), forceLoad: true);
     }
 

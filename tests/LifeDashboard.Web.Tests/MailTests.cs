@@ -1,11 +1,8 @@
-using System.Net;
-using System.Text.RegularExpressions;
 using FluentAssertions;
-using LifeDashboard.Core.Abstractions;
 using LifeDashboard.Core.Digest;
 using LifeDashboard.Core.Domain;
-using LifeDashboard.Core.InMemory;
 using LifeDashboard.Web.Mail;
+using LifeDashboard.Web.Security;
 using LifeDashboard.Web.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -19,7 +16,19 @@ internal sealed record SentMail(string Subject, string From, string To, string T
 
 internal sealed class RecordingMailTransport : IMailTransport
 {
-    public List<SentMail> Sent { get; } = [];
+    private readonly Lock _lock = new();
+    private readonly List<SentMail> _sent = [];
+
+    public IReadOnlyList<SentMail> Sent
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [.. _sent];
+            }
+        }
+    }
 
     public Exception? Fail { get; set; }
 
@@ -30,20 +39,17 @@ internal sealed class RecordingMailTransport : IMailTransport
             throw Fail;
         }
 
-        Sent.Add(new SentMail(message.Subject ?? string.Empty, message.From.Mailboxes.Single().Address, message.To.Mailboxes.Single().Address, message.TextBody ?? string.Empty, message.HtmlBody ?? string.Empty));
+        lock (_lock)
+        {
+            _sent.Add(new SentMail(message.Subject ?? string.Empty, message.From.Mailboxes.Single().Address, message.To.Mailboxes.Single().Address, message.TextBody ?? string.Empty, message.HtmlBody ?? string.Empty));
+        }
+
         return Task.CompletedTask;
     }
 }
 
-public sealed partial class MailTests : IDisposable
+public sealed class MailTests : IDisposable
 {
-    private sealed class FixedClock(DateTimeOffset utcNow) : IClock
-    {
-        public DateTimeOffset UtcNow { get; set; } = utcNow;
-
-        public TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
-    }
-
     private readonly RecordingMailTransport transport = new();
     private readonly DashboardFactory factory;
 
@@ -71,11 +77,6 @@ public sealed partial class MailTests : IDisposable
         o.Password = "abcd efgh ijkl mnop";
     });
 
-    [GeneratedRegex(@"email/bestaetigen\?token=[A-Za-z0-9_\-]+")]
-    private static partial Regex ConfirmLink();
-
-    private Task<MailService> WithBotMailboxAsync() => Task.FromResult(factory.Services.GetRequiredService<MailService>());
-
     [Theory]
     [InlineData("ich@example.at", true)]
     [InlineData("vorname.nachname+digest@mail.example.com", true)]
@@ -84,7 +85,7 @@ public sealed partial class MailTests : IDisposable
     [InlineData("Ich <ich@example.at>", false)]
     [InlineData("ich @example.at", false)]
     [InlineData("", false)]
-    public void Only_plain_addresses_are_accepted(string address, bool valid) => MailStore.IsAddress(address).Should().Be(valid);
+    public void Only_plain_addresses_are_accepted(string address, bool valid) => OneTimeToken.IsAddress(address).Should().Be(valid);
 
     [Fact]
     public void Bot_mailbox_from_configuration_needs_host_and_address()
@@ -102,73 +103,35 @@ public sealed partial class MailTests : IDisposable
     public async Task Without_bot_mailbox_nothing_is_sent_and_the_admin_hint_names_the_env_settings()
     {
         using var plain = new DashboardFactory { TestServices = services => services.Replace(ServiceDescriptor.Singleton<IMailTransport>(transport)) };
-        var mail = plain.Services.GetRequiredService<MailService>();
+        var mail = plain.UserServices().GetRequiredService<MailService>();
 
-        var result = await mail.SendConfirmationAsync("ich@example.at", new Uri("http://localhost/"));
+        var result = await mail.SendTestAsync();
 
         result.IsFailure.Should().BeTrue();
         result.Error.Message.Should().Contain("MAIL_HOST");
+        (await mail.GetStatusAsync()).IsReady.Should().BeFalse();
         transport.Sent.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task Confirmation_link_works_once_and_only_within_24_hours()
+    public async Task Test_mail_goes_from_the_bot_to_the_account_address()
     {
-        var clock = new FixedClock(new DateTimeOffset(2026, 12, 8, 8, 0, 0, TimeSpan.Zero));
-        var store = new MailStore(new InMemorySecureTokenStore(), clock);
+        var mail = factory.UserServices().GetRequiredService<MailService>();
 
-        var token = (await store.StartConfirmationAsync("ich@example.at")).Value;
-        (await store.ConfirmAsync("falsch")).IsFailure.Should().BeTrue();
-        (await store.ConfirmAsync(token)).Value.Should().Be("ich@example.at");
-        (await store.GetRecipientAsync())!.Confirmed.Should().BeTrue();
-        (await store.ConfirmAsync(token)).IsFailure.Should().BeTrue("ein Link funktioniert nur einmal");
-
-        var late = (await store.StartConfirmationAsync("neu@example.at")).Value;
-        (await store.GetRecipientAsync())!.Confirmed.Should().BeFalse("neue Adresse muss neu bestätigt werden");
-        clock.UtcNow = clock.UtcNow.AddHours(25);
-        (await store.ConfirmAsync(late)).IsFailure.Should().BeTrue("abgelaufen");
-    }
-
-    [Fact]
-    public async Task Nothing_but_the_confirmation_is_sent_before_the_address_is_confirmed()
-    {
-        var mail = await WithBotMailboxAsync();
-
-        (await mail.SendTestAsync()).IsFailure.Should().BeTrue();
-        (await mail.SendConfirmationAsync("ich@example.at", new Uri("http://localhost/"))).IsSuccess.Should().BeTrue();
-        (await mail.SendTestAsync()).IsFailure.Should().BeTrue();
-
-        var confirmation = transport.Sent.Should().ContainSingle().Subject;
-        confirmation.To.Should().Be("ich@example.at");
-        confirmation.From.Should().Be("bot@example.com");
-        confirmation.TextBody.Should().Contain("https://dashboard.example/email/bestaetigen?token=", "Links gehen auf die feste Adresse");
-    }
-
-    [Fact]
-    public async Task Link_from_the_mail_confirms_the_address_for_the_signed_in_user()
-    {
-        var mail = await WithBotMailboxAsync();
-        await mail.SendConfirmationAsync("ich@example.at", new Uri("http://localhost/"));
-        var link = ConfirmLink().Match(transport.Sent.Single().TextBody).Value;
-
-        (await factory.Client().GetAsync("/" + link)).Headers.Location!.ToString().Should().Contain("/login", "nur nach Login");
-        var client = await factory.SignedInClientAsync();
-        var response = await client.GetAsync("/" + link);
-
-        response.StatusCode.Should().Be(HttpStatusCode.Redirect);
-        Uri.UnescapeDataString(response.Headers.Location!.ToString()).Should().Contain("E-Mail-Adresse bestätigt");
-        (await mail.GetStatusAsync()).IsReady.Should().BeTrue();
         (await mail.SendTestAsync()).IsSuccess.Should().BeTrue();
-        transport.Sent.Should().HaveCount(2);
+
+        var sent = transport.Sent.Should().ContainSingle().Subject;
+        sent.To.Should().Be(DashboardFactory.AdminEmail);
+        sent.From.Should().Be("bot@example.com");
     }
 
     [Fact]
     public async Task Rejected_login_at_the_bot_mailbox_gives_a_helpful_message()
     {
-        var mail = await WithBotMailboxAsync();
+        var mail = factory.UserServices().GetRequiredService<MailService>();
         transport.Fail = new MailKit.Security.AuthenticationException("535 bad credentials");
 
-        var result = await mail.SendConfirmationAsync("ich@example.at", new Uri("http://localhost/"));
+        var result = await mail.SendTestAsync();
 
         result.IsFailure.Should().BeTrue();
         result.Error.Message.Should().Contain("App-Passwort");

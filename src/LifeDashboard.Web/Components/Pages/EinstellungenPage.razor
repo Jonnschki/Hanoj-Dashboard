@@ -4,7 +4,7 @@
 @using LifeDashboard.Web.Accounts
 @using Microsoft.Extensions.Options
 @inject SyncCoordinator Sync
-@inject IEnumerable<IAccountConnector> Connectors
+@inject LifeDashboard.Web.Users.CurrentUser User
 @inject IOptions<MarketDataOptions> MarketOptions
 @inject LifeDashboard.Infrastructure.Persistence.SqliteActivityStore ActivityStore
 @inject SportAccess SportAccess
@@ -204,7 +204,7 @@
     private async Task LoadAsync()
     {
         var list = new List<AccountItem>();
-        foreach (var connector in Connectors)
+        foreach (var connector in User.Services.GetServices<IAccountConnector>())
         {
             list.Add(new AccountItem(connector, await connector.IsConnectedAsync()));
         }

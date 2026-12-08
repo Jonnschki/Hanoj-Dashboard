@@ -17,6 +17,12 @@ if [[ -z "$src" || ! -f "$src" ]]; then
 fi
 src="$(realpath "$src")"
 
+if docker compose run --rm --no-deps -T --entrypoint sh app -c "test -f /data/accounts.json"; then
+  echo "Seit den Benutzerkonten nicht mehr möglich: Die Daten liegen je Konto unter /data/users/<id>/." >&2
+  echo "Der Import war nur für den Umstieg von der Windows-App gedacht." >&2
+  exit 1
+fi
+
 echo "== App stoppen"
 docker compose stop app
 

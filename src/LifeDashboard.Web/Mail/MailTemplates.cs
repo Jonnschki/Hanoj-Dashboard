@@ -19,18 +19,48 @@ public static class MailTemplates
 
     private const string Font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
-    /// <summary>Bestätigung der Empfängeradresse.</summary>
-    public static MailContent Confirmation(Uri link)
+    /// <summary>Neues Konto: Adresse bestätigen.</summary>
+    public static MailContent AccountConfirmation(Uri link)
     {
         ArgumentNullException.ThrowIfNull(link);
         var body = new StringBuilder()
-            .Append(Paragraph("Hallo! Diese Adresse soll Nachrichten von deinem Life Dashboard bekommen (z. B. den Daily Digest)."))
-            .Append(Paragraph("Bitte bestätige das mit einem Klick. Der Link gilt 24 Stunden."))
-            .Append(Button("Adresse bestätigen", link))
-            .Append(Small("Warst du das nicht? Dann ignoriere diese Mail einfach, es kommt nichts weiter."))
+            .Append(Paragraph("Willkommen! Mit dieser Adresse wurde ein Konto beim Life Dashboard angelegt."))
+            .Append(Paragraph("Bitte bestätige sie mit einem Klick, danach kannst du dich anmelden. Der Link gilt 24 Stunden."))
+            .Append(Button("Konto bestätigen", link))
+            .Append(Small("Warst du das nicht? Dann ignoriere diese Mail einfach, das Konto bleibt gesperrt."))
             .ToString();
-        var text = $"Diese Adresse soll Nachrichten von deinem Life Dashboard bekommen.\n\nBestätigen (24 Stunden gültig):\n{link.AbsoluteUri}\n\nWarst du das nicht? Dann ignoriere diese Mail.";
-        return new("Bitte bestätige deine E-Mail-Adresse", Layout("E-Mail-Adresse bestätigen", body), text);
+        var text = $"Mit dieser Adresse wurde ein Konto beim Life Dashboard angelegt.\n\nBestätigen (24 Stunden gültig):\n{link.AbsoluteUri}\n\nWarst du das nicht? Dann ignoriere diese Mail.";
+        return new("Bitte bestätige dein Konto", Layout("Konto bestätigen", body), text);
+    }
+
+    /// <summary>Jemand wollte mit einer Adresse ein Konto anlegen, die schon eines hat.</summary>
+    public static MailContent AlreadyRegistered(Uri login, Uri reset)
+    {
+        ArgumentNullException.ThrowIfNull(login);
+        ArgumentNullException.ThrowIfNull(reset);
+        var body = new StringBuilder()
+            .Append(Paragraph("Mit deiner Adresse wurde gerade versucht, ein neues Konto anzulegen. Du hast aber schon eines."))
+            .Append(Button("Anmelden", login))
+            .Append(Paragraph("Passwort vergessen? Dann kannst du hier ein neues setzen:"))
+            .Append(Button("Passwort zurücksetzen", reset))
+            .Append(Small("Warst du das nicht? Dann ignoriere diese Mail, an deinem Konto hat sich nichts geändert."))
+            .ToString();
+        var text = $"Mit deiner Adresse wurde versucht, ein neues Konto anzulegen. Du hast schon eines.\n\nAnmelden: {login.AbsoluteUri}\nPasswort vergessen: {reset.AbsoluteUri}\n\nWarst du das nicht? Dann ignoriere diese Mail.";
+        return new("Du hast schon ein Konto", Layout("Schon registriert", body), text);
+    }
+
+    /// <summary>Neues Passwort setzen.</summary>
+    public static MailContent PasswordReset(Uri link)
+    {
+        ArgumentNullException.ThrowIfNull(link);
+        var body = new StringBuilder()
+            .Append(Paragraph("Für dein Konto wurde ein neues Passwort angefordert."))
+            .Append(Paragraph("Der Link gilt eine Stunde und funktioniert nur einmal."))
+            .Append(Button("Neues Passwort setzen", link))
+            .Append(Small("Warst du das nicht? Dann ignoriere diese Mail, dein Passwort bleibt unverändert."))
+            .ToString();
+        var text = $"Für dein Konto wurde ein neues Passwort angefordert.\n\nNeues Passwort setzen (1 Stunde gültig):\n{link.AbsoluteUri}\n\nWarst du das nicht? Dann ignoriere diese Mail.";
+        return new("Neues Passwort für dein Life Dashboard", Layout("Passwort zurücksetzen", body), text);
     }
 
     /// <summary>Testnachricht aus den Einstellungen.</summary>

@@ -1,0 +1,61 @@
+@page "/passwort-vergessen"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout LoginLayout
+@using LifeDashboard.Web.Users
+@inject AccountService Accounts
+@inject NavigationManager Navigation
+
+<PageTitle>Passwort vergessen · Life Dashboard</PageTitle>
+
+<section class="tile login-box">
+    <h1 class="page-title">Passwort vergessen</h1>
+
+    @if (sent)
+    {
+        <p class="notice" role="status">
+            Wenn es zu dieser Adresse ein Konto gibt, ist jetzt eine Mail mit einem Link unterwegs (1 Stunde gültig, auch im
+            Spam-Ordner nachsehen).
+        </p>
+    }
+    else
+    {
+        <p class="muted">Wir schicken dir einen Link, mit dem du ein neues Passwort setzen kannst.</p>
+        <form method="post" @formname="forgot" @onsubmit="RequestAsync">
+            <AntiforgeryToken />
+            <label for="email" class="label">E-Mail-Adresse</label>
+            <input id="email" name="Email" type="email" autocomplete="email" required autofocus class="input" value="@Email" />
+            <button type="submit" class="btn btn-primary btn-wide">Link schicken</button>
+        </form>
+
+        @if (Message is not null)
+        {
+            <p class="error" role="alert">@Message</p>
+        }
+    }
+
+    <nav class="login-links">
+        <a href="login">Zur Anmeldung</a>
+    </nav>
+</section>
+
+@code {
+    [SupplyParameterFromForm(FormName = "forgot", Name = "Email")]
+    private string? Email { get; set; }
+
+    private string? Message { get; set; }
+
+    private bool sent;
+
+    private async Task RequestAsync()
+    {
+        var result = await Accounts.RequestPasswordResetAsync(Email, new Uri(Navigation.BaseUri));
+        if (result.IsFailure)
+        {
+            Message = result.Error.Message;
+            return;
+        }
+
+        sent = true;
+    }
+}

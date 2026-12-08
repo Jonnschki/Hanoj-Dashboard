@@ -11,16 +11,22 @@ public sealed class WebOptions
     /// </summary>
     public string? PublicBaseUrl { get; set; }
 
-    /// <summary>Datenordner (SQLite, verschlüsselte Tokens, Schlüssel). Im Container /data.</summary>
+    /// <summary>Datenordner (Konten, Daten je Benutzer, Schlüssel). Im Container /data.</summary>
     public string? DataDirectory { get; set; }
 }
 
-/// <summary>Login der Web-App (ein Benutzer, Abschnitt "Auth").</summary>
+/// <summary>Login der Web-App (Abschnitt "Auth").</summary>
 public sealed class AuthOptions
 {
     public const string Section = "Auth";
 
-    /// <summary>Passwort-Hash (erzeugen mit <c>--hash-password</c>, siehe README). Leer = Login nicht möglich.</summary>
+    /// <summary>
+    /// E-Mail-Adresse des Admin-Kontos (ADMIN_EMAIL). Beim ersten Start wird damit das Admin-Konto angelegt
+    /// und die Daten aus der Zeit vor den Benutzerkonten übernommen.
+    /// </summary>
+    public string? AdminEmail { get; set; }
+
+    /// <summary>Passwort-Hash für das Admin-Konto beim ersten Anlegen (erzeugen mit <c>--hash-password</c>, siehe README).</summary>
     public string? PasswordHash { get; set; }
 
     /// <summary>Wie lange eine Anmeldung gültig bleibt (verlängert sich bei Nutzung).</summary>

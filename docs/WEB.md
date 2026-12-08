@@ -20,11 +20,11 @@ eigenes Netz, eigene Volumes, eigene `.env`, eigener HTTPS-Proxy auf **Port 8443
 
 | Thema | App (Windows/iPhone) | Web |
 |---|---|---|
-| Anmeldung an der App | keine (eigenes Gerät) | ein Benutzer mit Passwort; nach 5 Fehlversuchen 15 Minuten gesperrt |
+| Anmeldung an der App | keine (eigenes Gerät) | Benutzerkonten mit E-Mail und Passwort, jedes mit eigenen Daten (siehe [Benutzerkonten](#benutzerkonten)) |
 | Konten verbinden | System-Browser, Rückleitung auf `127.0.0.1` | Rückleitung an die feste Adresse `PUBLIC_BASE_URL` (Tailscale-Name) |
 | Microsoft-Login | MSAL | gleicher OAuth-Ablauf wie Google/Strava (App-Registrierung Plattform „Web“ + Clientschlüssel) |
-| Tokens, ICS-Links | SecureStorage (Credential Locker/Keychain) | verschlüsselt in `/data/secrets.dat` (ASP.NET Data Protection), Schlüssel in `/data/keys` |
-| Datenbank | SQLite im App-Ordner | dieselbe SQLite-Datei im Volume `app-data` (`/data/lifedashboard.db3`) |
+| Tokens, ICS-Links | SecureStorage (Credential Locker/Keychain) | je Konto verschlüsselt in `/data/users/<id>/secrets.dat` (ASP.NET Data Protection), Schlüssel in `/data/keys` |
+| Datenbank | SQLite im App-Ordner | dieselbe SQLite-Datei je Konto im Volume `app-data` (`/data/users/<id>/lifedashboard.db3`) |
 | Export | Dateidialog | Download im Browser |
 | Digest-Benachrichtigung | Windows-Benachrichtigung | Web-Push auf angemeldete Geräte (Einstellungen → Benachrichtigungen) |
 | Sync | auf Knopfdruck | auf Knopfdruck (gleich) |
@@ -45,7 +45,8 @@ Passwort setzen (Windows). Das Passwort wird über die Standardeingabe übergebe
 "mein-langes-passwort" | docker compose run --rm --no-deps -T app --hash-password
 ```
 
-Die ausgegebene Zeile `pbkdf2-sha256:…` in der `.env` bei `DASHBOARD_PASSWORD_HASH=` eintragen, dann:
+Die ausgegebene Zeile `pbkdf2-sha256:…` in der `.env` bei `DASHBOARD_PASSWORD_HASH=` eintragen, bei `ADMIN_EMAIL=`
+die eigene Adresse (damit meldet man sich an), dann:
 
 ```powershell
 docker compose up -d app
@@ -54,7 +55,7 @@ docker compose up -d app
 Für einen Test ohne echte Konten `DEMO_MODE=true` in die `.env` schreiben.
 
 Entwickeln ohne Docker: `dotnet run --project src/LifeDashboard.Web` mit Umgebungsvariablen
-`Auth__PasswordHash`, `App__UseDemoData=true` und `Web__DataDirectory` (sonst `src/LifeDashboard.Web/data`).
+`Auth__AdminEmail`, `Auth__PasswordHash`, `App__UseDemoData=true` und `Web__DataDirectory` (sonst `src/LifeDashboard.Web/data`).
 
 ## Einrichtung auf dem Server
 
@@ -75,7 +76,7 @@ dieses (und umgekehrt).
    sudo mkdir -p /srv/dashboard-backup
    ```
 3. **App-Registrierungen** eintragen (`nano .env`, siehe [Konten verbinden](#konten-verbinden)).
-4. **Passwort setzen** (fragt verdeckt, baut beim ersten Mal das Image):
+4. **Admin-Konto: E-Mail-Adresse und Passwort setzen** (fragt verdeckt, baut beim ersten Mal das Image):
    ```bash
    ./deploy/set-password.sh
    ```
@@ -145,6 +146,37 @@ Ihr Root-Zertifikat muss einmal pro Gerät installiert werden.
   Schlagzeilen, die heute noch nicht kamen. Ein verpasster Zeitpunkt (Server-Neustart) wird bis 45 Minuten später
   nachgeholt, danach entfällt er. Die Uhrzeiten gelten in der Zeitzone `TZ` aus `docker-compose.yml` (Europe/Vienna).
 
+## Benutzerkonten
+
+Jeder meldet sich mit **E-Mail-Adresse und Passwort** an und hat sein **eigenes Dashboard**: eigene Kalender und
+Konten, Einstellungen, Sync-Protokoll, Strava-Daten, Push-Geräte und Digest. Niemand sieht die Daten eines anderen.
+
+- **Admin-Konto:** kommt aus der `.env` (`ADMIN_EMAIL` + `DASHBOARD_PASSWORD_HASH`, gesetzt mit
+  `./deploy/set-password.sh`). Beim ersten Start mit Konten übernimmt es die bisherigen Daten (Datenbank und
+  `secrets.dat` aus der Zeit mit nur einem Benutzer), verbundene Konten bleiben verbunden.
+- **Registrieren:** offen für alle, die die Seite erreichen (`/registrieren`, Link auf der Login-Seite). Das Konto
+  gilt erst nach dem Klick auf den Link in der Bestätigungsmail (24 Stunden gültig). Braucht den [E-Mail-Bot](#e-mail-bot).
+- **Passwort vergessen:** Link auf der Login-Seite, Mail mit einem Link (1 Stunde gültig, nur einmal). Danach enden
+  alle bisherigen Anmeldungen dieses Kontos. Der Admin kann sein Passwort zusätzlich mit `./deploy/set-password.sh`
+  neu setzen (Notweg, wenn der Bot nicht geht).
+- **Sperre:** 5 falsche Passwörter für eine Adresse sperren diese Adresse 15 Minuten (andere Adressen nicht).
+
+Ablage im Volume `app-data` (`/data`): `accounts.json` (Konten mit Passwort-Hash), `users/<id>/lifedashboard.db3` und
+`users/<id>/secrets.dat` je Konto, `keys/` gemeinsam. Im Code: `src/LifeDashboard.Web/Users/` – je Konto ein eigener
+DI-Container (`UserDirectory`), Seiten und Endpunkte bekommen die Dienste des angemeldeten Kontos (`CurrentUser`),
+Digest und Strava-Abgleich laufen im Hintergrund für alle bestätigten Konten.
+
+**Update auf die Version mit Konten (einmalig):** vor `./deploy/update.sh` die eigene Adresse in die `.env` schreiben
+(`ADMIN_EMAIL=…`, oder `./deploy/set-password.sh` fragt danach). Ohne `ADMIN_EMAIL` legt die App kein Admin-Konto an
+und die alten Daten bleiben unangetastet liegen, bis die Adresse eingetragen ist.
+
+Grenzen der Anbieter für weitere Benutzer:
+- **Google:** Solange die OAuth-App im Modus „Testen“ ist, dürfen sich nur eingetragene Testnutzer anmelden
+  (console.cloud.google.com → APIs & Dienste → OAuth-Zustimmungsbildschirm → Testnutzer, höchstens 100).
+- **Strava:** Eine neue Strava-API-App erlaubt nur **einen** Sportler. Jeder Benutzer kann deshalb unter
+  *Einstellungen → Strava & Sport* eine eigene Strava-API-App eintragen (gilt nur für sein Konto); sonst teilen sich
+  alle die App aus der `.env`.
+
 ## Konten verbinden
 
 Die Logins bei Microsoft, Google und Strava leiten nach der Anmeldung an die **feste Adresse** `PUBLIC_BASE_URL`
@@ -202,15 +234,18 @@ Das Bot-Postfach wird **einmal am Server** eingerichtet und gilt für alle Empf�
    MAIL_FROM_NAME=Life Dashboard
    ```
    Dann `docker compose up -d` (übernimmt die neuen Werte).
-5. Im Dashboard *Einstellungen → E-Mail-Bot*: eigene Adresse eintragen → „Bestätigungsmail schicken“ → Link öffnen
-   (24 Stunden gültig, nur nach Login) → „Testmail schicken“; unter *Digest* „Auch per E-Mail“ einschalten.
+5. Im Dashboard *Einstellungen → E-Mail-Bot* → „Testmail schicken“; unter *Digest* „Auch per E-Mail“ einschalten.
+
+Der Bot schreibt jedem Benutzer an die Adresse seines Kontos (mit der Registrierung bestätigt), einrichten muss
+niemand etwas. Er verschickt: Bestätigung beim Registrieren, „Passwort vergessen“, den Digest und Testmails.
 
 Technik (`src/LifeDashboard.Web/Mail/`):
 - Versand mit MailKit (SMTP, Port 465 TLS, sonst STARTTLS). Jeder andere SMTP-Anbieter geht genauso.
 - Bot-Postfach aus der Konfiguration (`MailOptions`, Umgebungsvariablen `Mail__*`), nie in der Oberfläche oder in Logs.
-- Empfänger verschlüsselt in `secrets.dat` (Schlüssel `mail.recipient`), vom Bestätigungslink nur ein SHA-256-Hash.
+- `MailSender` (einer für alle) verschickt, `MailService` (je Konto) schreibt an die Kontoadresse.
+- Von Links in Mails wird nur ein SHA-256-Hash gespeichert (`Security/OneTimeToken`). Je Adresse und Mail-Art
+  höchstens eine Konto-Mail alle 2 Minuten (Schutz vor Mail-Bomben über das Registrierungsformular).
   Logs enthalten weder Adressen noch Inhalte.
-- Außer der Bestätigungsmail geht nichts raus, solange die Adresse nicht bestätigt ist.
 - Digest per Mail zu denselben Uhrzeiten wie der Push (`DigestPushService`), Vorlagen in `MailTemplates`
   (HTML mit Inline-Styles plus Textfassung, alle Werte HTML-kodiert). Neue Nachrichtenarten: Vorlage in
   `MailTemplates` + Methode in `MailService`.
@@ -222,7 +257,7 @@ Technik (`src/LifeDashboard.Web/Mail/`):
 | Update (sichert vorher) | `./deploy/update.sh` |
 | Status | `docker compose ps` |
 | Logs | `docker compose logs -f app` |
-| Passwort ändern | `./deploy/set-password.sh` |
+| Admin-Passwort ändern | `./deploy/set-password.sh` (alle anderen: „Passwort vergessen“ auf der Login-Seite) |
 | Jetzt sichern | `docker compose exec backup backup.sh` |
 | Sicherungen anzeigen | `docker compose exec backup restore.sh --list` |
 
@@ -232,8 +267,10 @@ Updates nur über PR → merge → `./deploy/update.sh` (nicht direkt auf dem Se
 
 Jede Nacht um `BACKUP_TIME` (Standard 03:15, nach der Sicherung der Gutachten-App) entsteht
 `dashboard-JJJJ-MM-TT_HHMM.tar.gz` in `BACKUP_DIR` (Server: `/srv/dashboard-backup`), aufbewahrt `BACKUP_KEEP_DAYS` Tage.
-Inhalt: konsistente Kopie der SQLite-Datenbank (`sqlite3 .backup` mit Integritätsprüfung), `secrets.dat` mit den
-Schlüsseln aus `keys/` und die Zertifizierungsstelle des Proxys.
+Inhalt: `accounts.json`, je Konto eine konsistente Kopie der SQLite-Datenbank (`sqlite3 .backup` mit
+Integritätsprüfung) und die `secrets.dat`, die Schlüssel aus `keys/` und die Zertifizierungsstelle des Proxys.
+Sicherungen aus der Zeit vor den Benutzerkonten lassen sich ebenfalls zurückspielen (die App übernimmt die Daten beim
+Start wieder ins Admin-Konto).
 
 > Die Sicherung enthält die Tokens **und** die Schlüssel dazu. Sie ist so vertraulich wie die Konten selbst:
 > Ordner nur für root lesbar lassen und Kopien nicht unverschlüsselt in eine Cloud legen.
@@ -255,10 +292,16 @@ Das Bauen (`dotnet publish`) braucht kurzzeitig rund 1,5 GB, deshalb nie paralle
 
 ## Sicherheit
 
-- Login-Pflicht für alle Seiten, Exporte und Konto-Endpunkte (Ausnahmen: `/login`, `/health`, statische Dateien).
-- Passwort nur als PBKDF2-SHA256-Hash (600 000 Iterationen) in der `.env`; Login-Sperre nach 5 Fehlversuchen.
-- Login-Cookie `HttpOnly`, `Secure` (über den Proxy), `SameSite=Lax`, 30 Tage gleitend gültig.
-- OAuth mit State (CSRF-Schutz) und PKCE; der Zwischenstand liegt verschlüsselt und 10 Minuten gültig in einem Cookie.
+- Login-Pflicht für alle Seiten, Exporte und Konto-Endpunkte (Ausnahmen: `/login`, `/registrieren`,
+  `/passwort-vergessen`, `/passwort/neu`, `/konto/bestaetigen`, `/health`, statische Dateien).
+- Daten je Konto getrennt (eigene Datenbank, eigene `secrets.dat`, eigener DI-Container). Ohne gültige Anmeldung
+  gibt es keine Dienste, statt versehentlich die eines anderen Kontos.
+- Passwörter nur als PBKDF2-SHA256-Hash (600 000 Iterationen); Sperre einer Adresse nach 5 Fehlversuchen.
+  Antworten bei Registrierung, Login und „Passwort vergessen“ verraten nicht, ob es eine Adresse gibt.
+- Login-Cookie `HttpOnly`, `Secure` (über den Proxy), `SameSite=Lax`, 30 Tage gleitend gültig; wird bei jeder
+  Anfrage gegen das Konto geprüft (gelöscht, gesperrt oder Passwort geändert → abgemeldet).
+- OAuth mit State (CSRF-Schutz) und PKCE; der Zwischenstand liegt verschlüsselt und 10 Minuten gültig in einem Cookie
+  und gilt nur für das Konto, das die Anmeldung gestartet hat.
 - Tokens und ICS-Links nur verschlüsselt in `secrets.dat`, nie in SQLite oder im Log.
 - App-Port nur an `127.0.0.1` gebunden; von außen nur über den Proxy auf 8443 erreichbar.
 - Die Schlüssel in `/data/keys` liegen unverschlüsselt im Volume (Hinweis beim Start im Log). Sie sind nur im

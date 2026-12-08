@@ -35,11 +35,11 @@ public sealed class SportLockTests
     public async Task Strava_session_is_not_configured_until_credentials_are_saved()
     {
         using var factory = new DashboardFactory();
-        var session = factory.Services.GetRequiredKeyedService<OAuthSession>(ProviderKind.Strava);
+        var session = factory.UserServices().GetRequiredKeyedService<OAuthSession>(ProviderKind.Strava);
 
         (await SportAccess.EvaluateAsync(session)).Should().Be(SportStatus.NotConfigured);
 
-        await factory.Services.GetRequiredService<StravaCredentialStore>().SaveAsync("424242", new string('c', 40));
+        await factory.UserServices().GetRequiredService<StravaCredentialStore>().SaveAsync("424242", new string('c', 40));
 
         (await SportAccess.EvaluateAsync(session)).Should().Be(SportStatus.NotConnected);
     }

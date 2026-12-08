@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using LifeDashboard.Web.Accounts;
 using LifeDashboard.Web.Security;
+using LifeDashboard.Web.Users;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -13,6 +14,9 @@ namespace LifeDashboard.Web.Tests;
 public sealed class DashboardFactory : WebApplicationFactory<Program>
 {
     public const string Password = "test-passwort-123";
+
+    /// <summary>Admin-Konto aus der Konfiguration (wie ADMIN_EMAIL in der .env).</summary>
+    public const string AdminEmail = "admin@example.at";
 
     private static readonly string Hash = PasswordHash.Create(Password, iterations: 1000);
 
@@ -28,15 +32,29 @@ public sealed class DashboardFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Testing");
         builder.UseSetting("Web:DataDirectory", DataDirectory);
         builder.UseSetting("Web:PublicBaseUrl", PublicBaseUrl);
+        builder.UseSetting("Auth:AdminEmail", AdminEmail);
         builder.UseSetting("Auth:PasswordHash", Hash);
         builder.UseSetting("App:UseDemoData", "true");
         builder.UseSetting("MarketData:Provider", "Demo");
         builder.UseSetting("Google:ClientId", "google-client");
         builder.UseSetting("Google:ClientSecret", "google-secret");
+        Configure?.Invoke(builder);
         if (TestServices is not null)
         {
+            // Für die App und für jeden Benutzer-Container.
             builder.ConfigureTestServices(TestServices);
+            builder.ConfigureTestServices(services => services.AddSingleton(new UserServicesHook(TestServices)));
         }
+    }
+
+    /// <summary>Optional: weitere Einstellungen für einen Test.</summary>
+    public Action<IWebHostBuilder>? Configure { get; init; }
+
+    /// <summary>Dienste eines Kontos (Standard: Admin).</summary>
+    public IServiceProvider UserServices(string email = AdminEmail)
+    {
+        var accounts = Services.GetRequiredService<AccountStore>();
+        return Services.GetRequiredService<UserDirectory>().For(accounts.FindByEmail(email) ?? throw new InvalidOperationException($"Kein Konto {email}"));
     }
 
     /// <summary>Adresse, unter der der Test-Client die App aufruft.</summary>
@@ -45,25 +63,32 @@ public sealed class DashboardFactory : WebApplicationFactory<Program>
     public HttpClient Client() => CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true, BaseAddress = BaseAddress });
 
     /// <summary>Meldet sich über das echte Login-Formular an (inkl. Antiforgery-Token).</summary>
-    public async Task<HttpClient> SignedInClientAsync()
+    public async Task<HttpClient> SignedInClientAsync(string email = AdminEmail, string password = Password)
     {
         var client = Client();
-        var response = await PostLoginAsync(client, Password);
+        var response = await PostLoginAsync(client, password, email: email);
         response.StatusCode.Should().Be(HttpStatusCode.Redirect, await response.Content.ReadAsStringAsync());
         return client;
     }
 
-    public static async Task<HttpResponseMessage> PostLoginAsync(HttpClient client, string password, string returnUrl = "/")
-    {
-        var page = await client.GetStringAsync("/login");
-        var token = Regex.Match(page, "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value;
-        return await client.PostAsync("/login", new FormUrlEncodedContent(new Dictionary<string, string>
+    public static async Task<HttpResponseMessage> PostLoginAsync(HttpClient client, string password, string returnUrl = "/", string email = AdminEmail)
+        => await PostFormAsync(client, "/login", "login", new()
         {
-            ["_handler"] = "login",
-            ["__RequestVerificationToken"] = token,
+            ["Email"] = email,
             ["Password"] = password,
             ["ReturnUrl"] = returnUrl,
-        }));
+        });
+
+    /// <summary>Schickt ein Blazor-SSR-Formular ab (holt vorher Seite und Antiforgery-Token).</summary>
+    public static async Task<HttpResponseMessage> PostFormAsync(HttpClient client, string path, string formName, Dictionary<string, string> fields)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(fields);
+        var page = await client.GetStringAsync(path);
+        var token = Regex.Match(page, "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value;
+        fields["_handler"] = formName;
+        fields["__RequestVerificationToken"] = token;
+        return await client.PostAsync(path, new FormUrlEncodedContent(fields));
     }
 
     protected override void Dispose(bool disposing)
@@ -151,7 +176,7 @@ public sealed class WebAppTests(DashboardFactory factory) : IClassFixture<Dashbo
     [Fact]
     public async Task Strava_credentials_from_settings_are_used_for_connecting()
     {
-        await factory.Services.GetRequiredService<LifeDashboard.Infrastructure.Strava.StravaCredentialStore>().SaveAsync("424242", new string('c', 40));
+        await factory.UserServices().GetRequiredService<LifeDashboard.Infrastructure.Strava.StravaCredentialStore>().SaveAsync("424242", new string('c', 40));
         var client = await factory.SignedInClientAsync();
 
         var response = await client.GetAsync("/konten/strava/verbinden");

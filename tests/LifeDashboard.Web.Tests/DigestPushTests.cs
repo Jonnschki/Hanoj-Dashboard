@@ -5,6 +5,7 @@ using LifeDashboard.Core.Abstractions;
 using LifeDashboard.Core.Domain;
 using LifeDashboard.Web.Mail;
 using LifeDashboard.Web.Push;
+using LifeDashboard.Web.Users;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -81,12 +82,12 @@ public sealed class DigestPushTests : IDisposable
     private async Task<(DigestPushService Service, FixedClock Clock, FakeBrowser Phone)> ArrangeAsync(Func<UserSettings, UserSettings> configure)
     {
         _ = factory.Services; // Server starten
-        var sync = factory.Services.GetRequiredService<SyncCoordinator>();
+        var sync = factory.UserServices().GetRequiredService<SyncCoordinator>();
         await sync.SaveUserSettingsAsync(configure(await sync.GetUserSettingsAsync()));
         var phone = new FakeBrowser();
-        await factory.Services.GetRequiredService<PushSubscriptionStore>().AddAsync(phone.Subscription("https://web.push.apple.com/phone"));
+        await factory.UserServices().GetRequiredService<PushSubscriptionStore>().AddAsync(phone.Subscription("https://web.push.apple.com/phone"));
         var clock = new FixedClock(Now.AddMinutes(1));
-        return (new DigestPushService(factory.Services.GetRequiredService<IServiceScopeFactory>(), clock, NullLogger<DigestPushService>.Instance), clock, phone);
+        return (new DigestPushService(factory.Services.GetRequiredService<UserDirectory>(), clock, NullLogger<DigestPushService>.Instance), clock, phone);
     }
 
     private static JsonElement Payload(FakeBrowser phone, byte[] body) => JsonDocument.Parse(phone.Decrypt(body)).RootElement;
@@ -124,20 +125,16 @@ public sealed class DigestPushTests : IDisposable
     }
 
     [Fact]
-    public async Task Digest_goes_by_mail_only_to_a_confirmed_address()
+    public async Task Digest_goes_by_mail_to_the_account_address()
     {
-        var (service, clock, phone) = await ArrangeAsync(s => s with { DigestTimes = [Slot], DigestPushEnabled = false, DigestMailEnabled = true, DigestSources = ["Bloomberg"], DigestHeadlineCount = 1 });
+        var (service, _, phone) = await ArrangeAsync(s => s with { DigestTimes = [Slot], DigestPushEnabled = false, DigestMailEnabled = true, DigestSources = ["Bloomberg"], DigestHeadlineCount = 1 });
         using var _ = phone;
-        var store = factory.Services.GetRequiredService<MailStore>();
-        var token = (await store.StartConfirmationAsync("ich@example.at")).Value;
 
-        (await service.RunOnceAsync(CancellationToken.None)).Should().BeNull("Adresse noch nicht bestätigt");
-
-        await store.ConfirmAsync(token);
         (await service.RunOnceAsync(CancellationToken.None)).Should().Be(Slot);
 
         pushes.Bodies.Should().BeEmpty("Push ist aus");
         var mail = mails.Sent.Should().ContainSingle().Subject;
+        mail.To.Should().Be(DashboardFactory.AdminEmail);
         mail.Subject.Should().Be($"Digest · {Slot:HH:mm}");
         mail.TextBody.Should().Contain("Fed senkt Zinsen (Bloomberg)");
         mail.HtmlBody.Should().Contain("Fed senkt Zinsen");
@@ -150,7 +147,7 @@ public sealed class DigestPushTests : IDisposable
         using var _ = phone;
         (await service.RunOnceAsync(CancellationToken.None)).Should().BeNull();
 
-        var sync = factory.Services.GetRequiredService<SyncCoordinator>();
+        var sync = factory.UserServices().GetRequiredService<SyncCoordinator>();
         await sync.SaveUserSettingsAsync((await sync.GetUserSettingsAsync()) with { DigestPushEnabled = true });
         clock.UtcNow = Now.AddHours(2);
         (await service.RunOnceAsync(CancellationToken.None)).Should().BeNull("verpasste Zeitpunkte werden nicht Stunden später nachgeholt");
