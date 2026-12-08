@@ -1,5 +1,6 @@
 @inherits LayoutComponentBase
 @inject LifeDashboard.Web.Accounts.SportAccess SportAccess
+@inject LifeDashboard.Web.Users.CurrentUser User
 @*
     Navigation wie in der App:
     - Breite Bildschirme (PC): fest angedockte linke Leiste mit allen Seiten inkl. Sport und Einstellungen.
@@ -10,7 +11,7 @@
     <nav class="sidebar" aria-label="Hauptnavigation">
         <div class="brand">
             <div class="brand-title">Life Dashboard</div>
-            <div class="muted">Alles im Kalender.</div>
+            <div class="muted account-email" title="Angemeldet">@User.Account?.Email</div>
         </div>
         @foreach (var item in Items.Where(i => i.Href != "sport" || sportUnlocked))
         {

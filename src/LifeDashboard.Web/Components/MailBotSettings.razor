@@ -1,7 +1,6 @@
-@* E-Mail-Bot unter Einstellungen: Empfänger mit Bestätigungslink, Testmail. Das Bot-Postfach kommt aus der .env. *@
+@* E-Mail-Bot unter Einstellungen: schreibt an die (mit der Registrierung bestätigte) Kontoadresse. Bot-Postfach aus der .env. *@
 @using LifeDashboard.Web.Mail
 @inject MailService Mail
-@inject NavigationManager Navigation
 
 <Tile Title="E-Mail-Bot">
     <div class="form">
@@ -14,19 +13,11 @@
         }
         else
         {
-            <span class="muted">Der Bot schreibt dir von @botAddress.</span>
-        }
-
-        <strong>Deine Adresse</strong>
-        <span class="muted">@recipientStatus</span>
-        <input class="input" type="email" autocomplete="email" placeholder="Deine E-Mail-Adresse" aria-label="Deine E-Mail-Adresse" @bind="recipient" />
-        <div class="button-row">
-            <button class="btn btn-secondary" @onclick="SendConfirmationAsync" disabled="@(isBusy || !hasSmtp)">Bestätigungsmail schicken</button>
-            @if (isReady)
-            {
+            <span class="muted">Der Bot schreibt dir von @botAddress an deine Kontoadresse <strong>@address</strong>.</span>
+            <div class="button-row">
                 <button class="btn btn-secondary" @onclick="SendTestAsync" disabled="@isBusy">Testmail schicken</button>
-            }
-        </div>
+            </div>
+        }
         @if (!string.IsNullOrEmpty(message))
         {
             <p class="notice" role="status">@message</p>
@@ -35,67 +26,29 @@
 </Tile>
 
 @code {
-    private string recipient = string.Empty;
-    private string recipientStatus = string.Empty;
+    private string address = string.Empty;
     private string botAddress = string.Empty;
     private string message = string.Empty;
     private bool hasSmtp = true;
-    private bool isReady;
     private bool isBusy;
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override async Task OnInitializedAsync()
     {
-        if (!firstRender)
-        {
-            return;
-        }
-
         var status = await Mail.GetStatusAsync();
-        recipient = status.Recipient?.Address ?? string.Empty;
-        Show(status);
-        StateHasChanged();
-    }
-
-    private void Show(MailStatus status)
-    {
         hasSmtp = status.Smtp is not null;
         botAddress = status.Smtp?.UserName ?? string.Empty;
-        isReady = status.IsReady;
-        recipientStatus = status.Recipient switch
-        {
-            null => "Noch keine Adresse.",
-            { Confirmed: true } r => $"Bestätigt: {r.Address}",
-            var r => $"Wartet auf Bestätigung: {r.Address} (Link in der Mail, 24 Stunden gültig)",
-        };
-    }
-
-    private async Task SendConfirmationAsync()
-    {
-        await RunAsync(async () =>
-        {
-            var result = await Mail.SendConfirmationAsync(recipient, new Uri(Navigation.BaseUri));
-            message = result.IsSuccess ? "Bestätigungsmail verschickt. Bitte den Link darin öffnen (auch im Spam-Ordner nachsehen)." : result.Error.Message;
-        });
+        address = status.Address;
     }
 
     private async Task SendTestAsync()
-    {
-        await RunAsync(async () =>
-        {
-            var result = await Mail.SendTestAsync();
-            message = result.IsSuccess ? "Testmail verschickt." : result.Error.Message;
-        });
-    }
-
-    private async Task RunAsync(Func<Task> action)
     {
         isBusy = true;
         message = "Wird verschickt …";
         StateHasChanged();
         try
         {
-            await action();
-            Show(await Mail.GetStatusAsync());
+            var result = await Mail.SendTestAsync();
+            message = result.IsSuccess ? "Testmail verschickt (auch im Spam-Ordner nachsehen)." : result.Error.Message;
         }
         finally
         {

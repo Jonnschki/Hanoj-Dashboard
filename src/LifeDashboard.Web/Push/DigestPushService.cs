@@ -4,15 +4,16 @@ using LifeDashboard.Web.Services;
 using LifeDashboard.Core.Abstractions;
 using LifeDashboard.Core.Digest;
 using LifeDashboard.Web.Mail;
+using LifeDashboard.Web.Users;
 
 namespace LifeDashboard.Web.Push;
 
 /// <summary>
-/// Schickt den Digest zu den eingestellten Uhrzeiten als Push an alle angemeldeten Geräte und/oder per E-Mail-Bot.
+/// Schickt jedem aktiven Konto den Digest zu seinen Uhrzeiten als Push an seine Geräte und/oder per E-Mail-Bot an die Kontoadresse.
 /// Prüft jede Minute; verpasste Zeitpunkte (Neustart) werden nur kurz nachgeholt, siehe <see cref="DigestSchedule.CatchUpWindow"/>.
-/// Was heute schon verschickt wurde, liegt in secrets.dat (übersteht einen Neustart, keine Doppel-Pushes).
+/// Was heute schon verschickt wurde, liegt in der secrets.dat des Kontos (übersteht einen Neustart, keine Doppel-Pushes).
 /// </summary>
-public sealed class DigestPushService(IServiceScopeFactory scopes, IClock clock, ILogger<DigestPushService> logger) : BackgroundService
+public sealed class DigestPushService(UserDirectory users, IClock clock, ILogger<DigestPushService> logger) : BackgroundService
 {
     internal const string StateKey = "web.digest.state";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -35,14 +36,31 @@ public sealed class DigestPushService(IServiceScopeFactory scopes, IClock clock,
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    /// <summary>Schickt den Digest, falls ein Zeitpunkt fällig ist. Liefert den verschickten Zeitpunkt oder null.</summary>
+    /// <summary>Prüft alle aktiven Konten. Liefert den zuletzt verschickten Zeitpunkt oder null.</summary>
     internal async Task<TimeOnly?> RunOnceAsync(CancellationToken ct)
+    {
+        TimeOnly? sent = null;
+        foreach (var (_, services) in users.Active())
+        {
+            try
+            {
+                sent = await RunForUserAsync(services, ct) ?? sent;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or IOException or JsonException)
+            {
+                logger.LogWarning("Digest-Push für ein Konto fehlgeschlagen: {Type}", ex.GetType().Name);
+            }
+        }
+
+        return sent;
+    }
+
+    /// <summary>Schickt einem Konto den Digest, falls ein Zeitpunkt fällig ist. Liefert den verschickten Zeitpunkt oder null.</summary>
+    internal async Task<TimeOnly?> RunForUserAsync(IServiceProvider services, CancellationToken ct)
     {
         await _gate.WaitAsync(ct);
         try
         {
-            await using var scope = scopes.CreateAsyncScope();
-            var services = scope.ServiceProvider;
             var settings = await services.GetRequiredService<SyncCoordinator>().GetUserSettingsAsync(ct);
             var mail = services.GetRequiredService<MailService>();
             var viaPush = settings.DigestPushEnabled && (await services.GetRequiredService<PushSubscriptionStore>().GetAllAsync()).Count > 0;

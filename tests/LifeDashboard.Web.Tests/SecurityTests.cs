@@ -58,18 +58,18 @@ public sealed class LoginThrottleTests
 
         for (var i = 0; i < LoginThrottle.MaxFailures - 1; i++)
         {
-            throttle.RegisterFailure();
+            throttle.RegisterFailure("a@example.at");
         }
 
-        throttle.IsLocked(out _).Should().BeFalse();
-        throttle.RegisterFailure();
-        throttle.IsLocked(out var remaining).Should().BeTrue();
+        throttle.IsLocked("a@example.at", out _).Should().BeFalse();
+        throttle.RegisterFailure("a@example.at");
+        throttle.IsLocked("a@example.at", out var remaining).Should().BeTrue();
         remaining.Should().Be(LoginThrottle.LockDuration);
 
         time.Now += LoginThrottle.LockDuration;
-        throttle.IsLocked(out _).Should().BeFalse();
-        throttle.RegisterFailure();
-        throttle.IsLocked(out _).Should().BeFalse("nach Ablauf der Sperre beginnt die Zählung neu");
+        throttle.IsLocked("a@example.at", out _).Should().BeFalse();
+        throttle.RegisterFailure("a@example.at");
+        throttle.IsLocked("a@example.at", out _).Should().BeFalse("nach Ablauf der Sperre beginnt die Zählung neu");
     }
 
     [Fact]
@@ -78,13 +78,13 @@ public sealed class LoginThrottleTests
         var throttle = new LoginThrottle(new ManualTime());
         for (var i = 0; i < LoginThrottle.MaxFailures - 1; i++)
         {
-            throttle.RegisterFailure();
+            throttle.RegisterFailure("a@example.at");
         }
 
-        throttle.Reset();
-        throttle.RegisterFailure();
+        throttle.Reset("a@example.at");
+        throttle.RegisterFailure("a@example.at");
 
-        throttle.IsLocked(out _).Should().BeFalse();
+        throttle.IsLocked("a@example.at", out _).Should().BeFalse();
     }
 }
 

@@ -287,7 +287,7 @@ public sealed class PushEndpointTests : IDisposable
         });
 
         subscribe.StatusCode.Should().Be(HttpStatusCode.NoContent);
-        var store = factory.Services.GetRequiredService<PushSubscriptionStore>();
+        var store = factory.UserServices().GetRequiredService<PushSubscriptionStore>();
         (await store.GetAllAsync()).Should().ContainSingle(s => s.Endpoint == "https://web.push.apple.com/geraet");
 
         (await client.PostAsJsonAsync("/push/abo/entfernen", new { endpoint = "https://web.push.apple.com/geraet" })).StatusCode.Should().Be(HttpStatusCode.NoContent);

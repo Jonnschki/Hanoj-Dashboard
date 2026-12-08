@@ -1,16 +1,15 @@
 using System.Globalization;
-using LifeDashboard.Web.Mail;
-using LifeDashboard.Web.Services;
 using LifeDashboard.Core.Abstractions;
+using LifeDashboard.Core.Common;
 using LifeDashboard.Infrastructure;
 using LifeDashboard.Web;
 using LifeDashboard.Web.Accounts;
 using LifeDashboard.Web.Components;
 using LifeDashboard.Web.Export;
-using LifeDashboard.Web.Platform;
+using LifeDashboard.Web.Mail;
 using LifeDashboard.Web.Push;
 using LifeDashboard.Web.Security;
-using Microsoft.AspNetCore.Authentication;
+using LifeDashboard.Web.Users;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -21,9 +20,9 @@ using Microsoft.AspNetCore.HttpOverrides;
 if (args is ["--hash-password", ..])
 {
     var password = Console.In.ReadToEnd().TrimEnd('\r', '\n');
-    if (password.Length < 10)
+    if (password.Length < AccountService.MinPasswordLength)
     {
-        Console.Error.WriteLine("Passwort zu kurz (mindestens 10 Zeichen).");
+        Console.Error.WriteLine($"Passwort zu kurz (mindestens {AccountService.MinPasswordLength} Zeichen).");
         return 2;
     }
 
@@ -41,47 +40,44 @@ CultureInfo.DefaultThreadCurrentUICulture = culture;
 var web = builder.Configuration.GetSection(WebOptions.Section).Get<WebOptions>() ?? new WebOptions();
 var dataDirectory = Path.GetFullPath(string.IsNullOrWhiteSpace(web.DataDirectory) ? Path.Combine(builder.Environment.ContentRootPath, "data") : web.DataDirectory);
 Directory.CreateDirectory(dataDirectory);
+var data = new DataLocation(dataDirectory);
 
 builder.Services.Configure<WebOptions>(builder.Configuration.GetSection(WebOptions.Section));
 builder.Services.Configure<MailOptions>(builder.Configuration.GetSection(MailOptions.Section));
 builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection(AuthOptions.Section));
+builder.Services.AddLifeDashboardOptions(builder.Configuration);
 
-// Schlüssel für Login-Cookies, OAuth-Zwischenstand und den Token-Speicher. Liegen im Datenordner (Volume),
-// damit Anmeldungen und gespeicherte Tokens einen Neustart überstehen.
+// Schlüssel für Login-Cookies, OAuth-Zwischenstand und die Token-Speicher. Liegen im Datenordner (Volume),
+// damit Anmeldungen und gespeicherte Tokens einen Neustart überstehen. Gemeinsam für alle Benutzer.
 builder.Services.AddDataProtection()
     .SetApplicationName("LifeDashboard")
     .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataDirectory, "keys")));
 
-// Core + Infrastructure wie in der App; Anmeldung über Rückleitung an die Web-Adresse.
-builder.Services.AddLifeDashboard(builder.Configuration, Path.Combine(dataDirectory, "lifedashboard.db3"), SignInMode.Web);
-builder.Services.AddSingleton<ISecureTokenStore>(sp => new FileSecureTokenStore(sp.GetRequiredService<IDataProtectionProvider>(), Path.Combine(dataDirectory, "secrets.dat")));
-builder.Services.AddSingleton<IUrlLauncher, UnsupportedUrlLauncher>();
+// Benutzerkonten (accounts.json) und je Benutzer ein eigener Container mit eigener Datenbank und secrets.dat
+// unter users/<id>/ (siehe UserDirectory). Seiten und Endpunkte bekommen die Dienste des angemeldeten Benutzers.
+builder.Services.AddSingleton(data);
+builder.Services.AddSingleton(_ => new AccountStore(Path.Combine(dataDirectory, "accounts.json")));
+builder.Services.AddSingleton<UserDirectory>();
+builder.Services.AddSingleton<AccountService>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<CurrentUser>();
+CurrentUser.AddForwardedUserServices(builder.Services);
 
-// Push-Benachrichtigungen an die Geräte (Home-Bildschirm-App, Browser). Abos und VAPID-Schlüssel in secrets.dat.
-builder.Services.AddSingleton<PushSubscriptionStore>();
-builder.Services.AddHttpClient<WebPushSender>(client => client.Timeout = TimeSpan.FromSeconds(20));
-builder.Services.AddTransient<INotificationService, WebPushNotificationService>();
+// Zustandslos, für alle gleich.
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IClock, SystemClock>();
+builder.Services.AddExport();
 
-// Gemeinsame Dienste (Services/). Ein Benutzer → Singletons.
-builder.Services.AddSingleton<SyncCoordinator>();
-builder.Services.AddSingleton<NewsCoordinator>();
-builder.Services.AddSingleton<DigestService>();
+// E-Mail-Bot: ein Bot-Postfach aus der .env (MailOptions) für alle Benutzer.
+builder.Services.AddSingleton<IMailTransport, SmtpMailTransport>();
+builder.Services.AddSingleton<MailSender>();
 
-// Digest-Push zu den Uhrzeiten aus den Einstellungen (prüft jede Minute).
+// Hintergrunddienste laufen für alle aktiven Konten: Digest zu den eingestellten Uhrzeiten, Strava-Abgleich.
 builder.Services.AddSingleton<DigestPushService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<DigestPushService>());
-
-// Strava: Zugangsdaten aus den Einstellungen übernehmen, Aktivitäten alle 30 Minuten abgleichen.
 builder.Services.AddHostedService<StravaSyncService>();
-builder.Services.AddSingleton(SportAccess.FromServices); // Sport bleibt gesperrt, bis Strava angebunden ist
 
-// E-Mail-Bot: Bot-Postfach aus der .env (MailOptions), Empfänger erst nach Bestätigung
-builder.Services.AddSingleton<MailStore>();
-builder.Services.AddSingleton<IMailTransport, SmtpMailTransport>();
-builder.Services.AddSingleton<MailService>();
-
-// Login: ein Benutzer, Passwort-Hash aus der Konfiguration, Cookie.
-builder.Services.AddSingleton(TimeProvider.System);
+// Login: E-Mail + Passwort, Cookie. Bei jeder Anfrage wird geprüft, ob das Konto noch aktiv ist.
 builder.Services.AddSingleton<LoginThrottle>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -95,6 +91,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
         options.ExpireTimeSpan = TimeSpan.FromDays(Math.Max(1, builder.Configuration.GetValue<int?>("Auth:SessionDays") ?? 30));
         options.SlidingExpiration = true;
+        options.Events.OnValidatePrincipal = AccountEndpoints.ValidateAsync;
     });
 builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
@@ -114,11 +111,10 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 var app = builder.Build();
 
+// Admin-Konto aus der .env anlegen und Daten aus der Zeit vor den Konten übernehmen (vor dem ersten Zugriff).
 var authOptions = builder.Configuration.GetSection(AuthOptions.Section).Get<AuthOptions>() ?? new AuthOptions();
-if (!PasswordHash.LooksValid(authOptions.PasswordHash))
-{
-    app.Logger.LogWarning("Kein gültiger Passwort-Hash konfiguriert (Auth__PasswordHash). Login ist nicht möglich, siehe README.");
-}
+var accounts = app.Services.GetRequiredService<AccountStore>();
+AccountBootstrap.Run(accounts, data, authOptions, TimeProvider.System, app.Logger);
 
 app.UseForwardedHeaders();
 if (!app.Environment.IsDevelopment())
@@ -142,19 +138,17 @@ app.UseAntiforgery();
 
 app.MapStaticAssets().AllowAnonymous();
 app.MapGet("/health", () => Results.Text("ok")).AllowAnonymous();
-app.MapPost("/abmelden", async (HttpContext context) =>
-{
-    await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-    return Results.Redirect("/login");
-});
+app.MapAccounts();
 app.MapAccountLinks();
 app.MapExports();
 app.MapPush();
-app.MapMail();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
-// SQLite-Migrationen beim Start ausführen (wie in der App beim ersten Zugriff), damit Fehler sofort sichtbar sind.
-await app.Services.GetRequiredService<IUserSettingsStore>().LoadAsync();
+// SQLite-Migrationen aller Konten beim Start ausführen, damit Fehler sofort sichtbar sind.
+foreach (var (_, services) in app.Services.GetRequiredService<UserDirectory>().Active())
+{
+    await services.GetRequiredService<IUserSettingsStore>().LoadAsync();
+}
 
 await app.RunAsync();
 return 0;

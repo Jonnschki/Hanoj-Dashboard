@@ -5,7 +5,7 @@
 @inject StravaCredentialStore Credentials
 @inject SqliteActivityStore ActivityStore
 @inject SyncCoordinator Sync
-@inject IServiceProvider Services
+@inject LifeDashboard.Web.Users.CurrentUser User
 @inject IOptions<WebOptions> Options
 @inject LifeDashboard.Web.Accounts.SportAccess SportAccess
 @inject NavigationManager Navigation
@@ -70,7 +70,7 @@
 
     protected override void OnInitialized()
     {
-        canSync = Services.GetService<StravaActivitySync>() is not null;
+        canSync = User.Services.GetService<StravaActivitySync>() is not null;
         if (Uri.TryCreate(Options.Value.PublicBaseUrl, UriKind.Absolute, out var url))
         {
             callbackDomain = url.Host;
@@ -134,7 +134,7 @@
 
     private async Task SyncNowAsync()
     {
-        if (Services.GetService<StravaActivitySync>() is not { } sync)
+        if (User.Services.GetService<StravaActivitySync>() is not { } sync)
         {
             return;
         }

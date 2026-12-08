@@ -1,0 +1,84 @@
+@page "/passwort/neu"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout LoginLayout
+@using LifeDashboard.Web.Users
+@inject AccountService Accounts
+@inject NavigationManager Navigation
+
+<PageTitle>Neues Passwort · Life Dashboard</PageTitle>
+
+<section class="tile login-box">
+    <h1 class="page-title">Neues Passwort</h1>
+
+    @if (!Accounts.ResetLinkValid(Id, Token))
+    {
+        <p class="error" role="alert">Der Link ist ungültig oder abgelaufen. Bitte einen neuen anfordern.</p>
+        <nav class="login-links">
+            <a href="passwort-vergessen">Neuen Link anfordern</a>
+            <a href="login">Zur Anmeldung</a>
+        </nav>
+    }
+    else
+    {
+        <form method="post" @formname="reset" @onsubmit="Reset">
+            <AntiforgeryToken />
+            <input type="hidden" name="Id" value="@Id" />
+            <input type="hidden" name="Token" value="@Token" />
+            <label for="password" class="label">Neues Passwort (mindestens @AccountService.MinPasswordLength Zeichen)</label>
+            <input id="password" name="Password" type="password" autocomplete="new-password" required autofocus minlength="@AccountService.MinPasswordLength" maxlength="@AccountService.MaxPasswordLength" class="input" />
+            <label for="repeat" class="label">Passwort wiederholen</label>
+            <input id="repeat" name="Repeat" type="password" autocomplete="new-password" required class="input" />
+            <button type="submit" class="btn btn-primary btn-wide">Passwort speichern</button>
+        </form>
+
+        @if (Message is not null)
+        {
+            <p class="error" role="alert">@Message</p>
+        }
+    }
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "id")]
+    private string? QueryId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "token")]
+    private string? QueryToken { get; set; }
+
+    [SupplyParameterFromForm(FormName = "reset", Name = "Id")]
+    private string? FormId { get; set; }
+
+    [SupplyParameterFromForm(FormName = "reset", Name = "Token")]
+    private string? FormToken { get; set; }
+
+    [SupplyParameterFromForm(FormName = "reset", Name = "Password")]
+    private string? Password { get; set; }
+
+    [SupplyParameterFromForm(FormName = "reset", Name = "Repeat")]
+    private string? Repeat { get; set; }
+
+    private string? Id => FormId ?? QueryId;
+
+    private string? Token => FormToken ?? QueryToken;
+
+    private string? Message { get; set; }
+
+    private void Reset()
+    {
+        if (!string.Equals(Password, Repeat, StringComparison.Ordinal))
+        {
+            Message = "Die beiden Passwörter stimmen nicht überein.";
+            return;
+        }
+
+        var result = Accounts.ResetPassword(Id, Token, Password);
+        if (result.IsFailure)
+        {
+            Message = result.Error.Message;
+            return;
+        }
+
+        Navigation.NavigateTo($"/login?meldung={Uri.EscapeDataString("Neues Passwort gespeichert. Bitte damit anmelden.")}", forceLoad: true);
+    }
+}

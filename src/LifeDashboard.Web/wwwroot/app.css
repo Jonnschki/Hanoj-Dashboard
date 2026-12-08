@@ -520,6 +520,9 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
     animation: rise var(--slow) var(--spring) both;
 }
 .login-box .btn-wide { width: 100%; margin-top: 16px; }
+.login-box .notice, .login-box .error { margin-top: 14px; }
+.login-links { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 20px; font-size: 14px; }
+.login-links a { color: var(--primary); text-decoration: none; }
 
 /* ---------- Verbindung zum Server unterbrochen ---------- */
 .reconnect { display: none; }

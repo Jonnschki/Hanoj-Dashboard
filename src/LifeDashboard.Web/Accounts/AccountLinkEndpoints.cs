@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LifeDashboard.Web.Services;
+using LifeDashboard.Web.Users;
 using LifeDashboard.Core.Domain;
 using LifeDashboard.Infrastructure.Auth;
 using Microsoft.AspNetCore.DataProtection;
@@ -44,9 +45,9 @@ public static class AccountLinkEndpoints
             : new Uri($"{request.Scheme}://{request.Host}");
     }
 
-    private static IResult Start(string provider, HttpContext context, IServiceProvider services, IOptions<WebOptions> options, IDataProtectionProvider protection)
+    private static IResult Start(string provider, HttpContext context, CurrentUser user, IOptions<WebOptions> options, IDataProtectionProvider protection)
     {
-        if (ParseProvider(provider) is not { } kind || services.GetKeyedService<OAuthSession>(kind) is not { } session)
+        if (ParseProvider(provider) is not { } kind || user.Services.GetKeyedService<OAuthSession>(kind) is not { } session)
         {
             return Results.NotFound();
         }
@@ -65,7 +66,7 @@ public static class AccountLinkEndpoints
             return BackToSettings(request.Error.Message);
         }
 
-        var pending = new PendingLogin(kind, request.Value.State, request.Value.CodeVerifier, request.Value.RedirectUri.ToString());
+        var pending = new PendingLogin(user.Account!.Id, kind, request.Value.State, request.Value.CodeVerifier, request.Value.RedirectUri.ToString());
         var protector = Protector(protection);
         context.Response.Cookies.Append(CookieName, protector.Protect(JsonSerializer.Serialize(pending), PendingLifetime), new CookieOptions
         {
@@ -79,16 +80,16 @@ public static class AccountLinkEndpoints
         return Results.Redirect(request.Value.AuthorizeUrl.ToString());
     }
 
-    private static async Task<IResult> CallbackAsync(string provider, HttpContext context, IServiceProvider services, IDataProtectionProvider protection, SyncCoordinator sync)
+    private static async Task<IResult> CallbackAsync(string provider, HttpContext context, CurrentUser user, IDataProtectionProvider protection, SyncCoordinator sync)
     {
-        if (ParseProvider(provider) is not { } kind || services.GetKeyedService<OAuthSession>(kind) is not { } session)
+        if (ParseProvider(provider) is not { } kind || user.Services.GetKeyedService<OAuthSession>(kind) is not { } session)
         {
             return Results.NotFound();
         }
 
         var pending = ReadPending(context, protection);
         context.Response.Cookies.Delete(CookieName, new CookieOptions { Path = CookiePath });
-        if (pending is null || pending.Provider != kind)
+        if (pending is null || pending.Provider != kind || pending.UserId != user.Account?.Id)
         {
             return BackToSettings($"{kind}: Anmeldung abgelaufen oder in einem anderen Browser gestartet. Bitte erneut verbinden.");
         }
@@ -137,5 +138,6 @@ public static class AccountLinkEndpoints
         _ => kind.ToString(),
     };
 
-    private sealed record PendingLogin(ProviderKind Provider, string State, string? CodeVerifier, string RedirectUri);
+    // UserId: Die Rückleitung zählt nur für das Konto, das die Anmeldung gestartet hat.
+    private sealed record PendingLogin(string UserId, ProviderKind Provider, string State, string? CodeVerifier, string RedirectUri);
 }
