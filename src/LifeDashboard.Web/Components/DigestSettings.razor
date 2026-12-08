@@ -65,7 +65,7 @@
 
         <div class="button-row">
             <button class="btn btn-primary" @onclick="SaveAsync">Digest speichern</button>
-            <button class="btn btn-secondary" @onclick="SendNowAsync" disabled="@isSending">@(isSending ? "Wird geschickt …" : "Jetzt als Push schicken")</button>
+            <button class="btn btn-secondary" @onclick="SendNowAsync" disabled="@isSending" aria-busy="@(isSending ? "true" : "false")">@(isSending ? "Wird geschickt …" : "Jetzt als Push schicken")</button>
         </div>
         @if (!string.IsNullOrEmpty(message))
         {

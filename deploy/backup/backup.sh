@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Sichert das Life Dashboard in eine Datei dashboard-JJJJ-MM-TT_HHMM.tar.gz in BACKUP_ROOT:
 #   accounts.json            Benutzerkonten (E-Mail, Passwort-Hash, Rolle)
+#   mail-log.db3             Protokoll der Sendeversuche des E-Mail-Bots
 #   users/<id>/              je Konto: lifedashboard.db3 (konsistente Kopie mit sqlite3 .backup, auch während die
 #                            App läuft) und secrets.dat (verschlüsselte Tokens/ICS-Links)
 #   keys/                    Schlüssel zu den secrets.dat-Dateien (ohne Schlüssel unbrauchbar)
@@ -36,6 +37,7 @@ if [[ -f /data/lifedashboard.db3 ]]; then
 fi
 [[ -f /data/secrets.dat ]] && cp /data/secrets.dat "$work/dashboard/"
 [[ -f /data/accounts.json ]] && cp /data/accounts.json "$work/dashboard/"
+[[ -f /data/mail-log.db3 ]] && copy_db /data/mail-log.db3 "$work/dashboard/mail-log.db3"
 if [[ -d /data/users ]]; then
   for dir in /data/users/*/; do
     [[ -d "$dir" ]] || continue

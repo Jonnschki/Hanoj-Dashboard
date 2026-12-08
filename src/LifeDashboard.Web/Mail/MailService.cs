@@ -13,9 +13,9 @@ namespace LifeDashboard.Web.Mail;
 
 /// <summary>
 /// Versand über das Bot-Postfach aus der .env. Gemeinsam für alle Benutzer (Konto-Mails und Digest).
-/// Logs enthalten nie Adressen oder Inhalte.
+/// App-Logs enthalten nie Adressen oder Inhalte; jeder Versuch landet im <see cref="MailLog"/> (nur für Admins sichtbar).
 /// </summary>
-public sealed class MailSender(IMailTransport transport, IOptions<WebOptions> options, IOptions<MailOptions> mailOptions, ILogger<MailSender> logger)
+public sealed class MailSender(IMailTransport transport, MailLog log, IOptions<WebOptions> options, IOptions<MailOptions> mailOptions, ILogger<MailSender> logger)
 {
     /// <summary>Bot-Postfach aus der Server-Konfiguration (.env) oder null.</summary>
     public SmtpSettings? Smtp => mailOptions.Value.ToSettings();
@@ -34,33 +34,59 @@ public sealed class MailSender(IMailTransport transport, IOptions<WebOptions> op
     public async Task<Result> SendAsync(string to, MailContent mail, string kind, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(mail);
+        var entry = new MailLogEntry { SentUtc = DateTime.UtcNow, Kind = kind, Recipient = to, Subject = mail.Subject };
         if (Smtp is not { } smtp)
         {
+            entry.Status = MailLog.NotConfigured;
+            await WriteLogAsync(entry).ConfigureAwait(false);
             return NotConfigured();
         }
 
-        using var message = new MimeMessage();
-        message.From.Add(new MailboxAddress(smtp.FromName, smtp.UserName));
-        message.To.Add(MailboxAddress.Parse(to));
-        message.Subject = mail.Subject;
-        message.Body = new BodyBuilder { HtmlBody = mail.Html, TextBody = mail.Text }.ToMessageBody();
-
+        entry.Server = $"{smtp.Host}:{smtp.Port} als {smtp.UserName}";
+        Result result;
         try
         {
+            using var message = new MimeMessage();
+            message.From.Add(new MailboxAddress(smtp.FromName, smtp.UserName));
+            message.To.Add(MailboxAddress.Parse(to));
+            message.Subject = mail.Subject;
+            message.Body = new BodyBuilder { HtmlBody = mail.Html, TextBody = mail.Text }.ToMessageBody();
+
             await transport.SendAsync(smtp, message, ct).ConfigureAwait(false);
             logger.LogInformation("Mail verschickt: {Kind}", kind);
-            return Result.Success();
+            entry.Status = MailLog.Sent;
+            result = Result.Success();
         }
-        catch (AuthenticationException)
+        catch (AuthenticationException ex)
         {
             logger.LogWarning("Mail {Kind}: Anmeldung am Bot-Postfach abgelehnt", kind);
-            return Failure("Das Bot-Postfach hat die Anmeldung abgelehnt. Bei Gmail ein App-Passwort verwenden (nicht das normale Passwort).");
+            entry.Status = MailLog.Failed;
+            entry.Error = $"Anmeldung abgelehnt: {ex.Message}";
+            result = Failure("Das Bot-Postfach hat die Anmeldung abgelehnt (Adresse/Passwort). GMX/WEB.DE: in den Postfach-Einstellungen „POP3/IMAP-Abruf“ erlauben. Gmail: App-Passwort verwenden.");
         }
         catch (Exception ex) when (ex is SmtpCommandException or SmtpProtocolException or ServiceNotConnectedException or ServiceNotAuthenticatedException
                                    or SslHandshakeException or SocketException or IOException or TimeoutException or OperationCanceledException or ParseException)
         {
             logger.LogWarning("Mail {Kind} fehlgeschlagen: {Type}", kind, ex.GetType().Name);
-            return Failure($"Mail konnte nicht verschickt werden ({ex.GetType().Name}). SMTP-Server und Port prüfen.");
+            entry.Status = MailLog.Failed;
+            entry.Error = $"{ex.GetType().Name}: {ex.Message}";
+            result = Failure($"Mail konnte nicht verschickt werden ({ex.GetType().Name}: {ex.Message})");
+        }
+
+        await WriteLogAsync(entry).ConfigureAwait(false);
+        return result;
+    }
+
+    /// <summary>Protokoll darf den Versand nie verhindern.</summary>
+    private async Task WriteLogAsync(MailLogEntry entry)
+    {
+        try
+        {
+            await log.AddAsync(entry).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is SQLite.SQLiteException or IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning("Mail-Protokoll konnte nicht geschrieben werden: {Type}", ex.GetType().Name);
         }
     }
 

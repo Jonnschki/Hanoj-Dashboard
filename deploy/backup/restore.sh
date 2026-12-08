@@ -29,11 +29,11 @@ src="$work/dashboard"
 # Bisherigen Stand aufheben, falls etwas schiefgeht.
 keep="/data/vor-restore-$(date '+%Y%m%d_%H%M%S')"
 mkdir -p "$keep"
-for item in lifedashboard.db3 lifedashboard.db3-wal lifedashboard.db3-shm secrets.dat keys accounts.json users; do
+for item in lifedashboard.db3 lifedashboard.db3-wal lifedashboard.db3-shm secrets.dat keys accounts.json users mail-log.db3 mail-log.db3-wal mail-log.db3-shm; do
   [[ -e "/data/$item" ]] && mv "/data/$item" "$keep/"
 done
 
-for item in lifedashboard.db3 secrets.dat accounts.json; do
+for item in lifedashboard.db3 secrets.dat accounts.json mail-log.db3; do
   [[ -f "$src/$item" ]] && cp "$src/$item" /data/
 done
 [[ -d "$src/keys" ]] && cp -r "$src/keys" /data/

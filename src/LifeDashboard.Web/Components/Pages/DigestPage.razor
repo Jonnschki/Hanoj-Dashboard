@@ -8,7 +8,7 @@
     <h1 class="page-title">Daily Digest</h1>
 
     <div class="actions">
-        <button class="btn btn-primary" @onclick="BuildAsync" disabled="@isBusy">@(isBusy ? "Wird erstellt …" : "Digest erstellen")</button>
+        <button class="btn btn-primary" @onclick="BuildAsync" disabled="@isBusy" aria-busy="@(isBusy ? "true" : "false")">@(isBusy ? "Wird erstellt …" : "Digest erstellen")</button>
     </div>
 
     @if (!string.IsNullOrEmpty(headline))
