@@ -599,3 +599,14 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
     }
     body::before { animation: none; }
 }
+
+/* Benutzerverwaltung (nur Admins) */
+.user-list > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.user-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.user-info strong { overflow-wrap: anywhere; }
+.user-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.user-list .button-row { align-items: center; gap: 8px; }
+.badge-positive { color: var(--positive); background: color-mix(in srgb, var(--positive) 14%, transparent); }
+.badge-negative { color: var(--negative); background: color-mix(in srgb, var(--negative) 14%, transparent); }
+.btn-danger { background: var(--negative); color: #fff; }
+.btn-danger-text { color: var(--negative); }

@@ -59,6 +59,7 @@ builder.Services.AddSingleton(data);
 builder.Services.AddSingleton(_ => new AccountStore(Path.Combine(dataDirectory, "accounts.json")));
 builder.Services.AddSingleton<UserDirectory>();
 builder.Services.AddSingleton<AccountService>();
+builder.Services.AddSingleton<AccountAdminService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<CurrentUser>();
 CurrentUser.AddForwardedUserServices(builder.Services);

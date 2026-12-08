@@ -19,6 +19,16 @@
         <p class="notice" role="status">@status</p>
     }
 
+    @if (User.Account?.Role == LifeDashboard.Web.Users.AccountRole.Admin)
+    {
+        <Tile Title="Benutzerverwaltung">
+            <div class="row-action">
+                <span class="muted">Konten ansehen, sperren, entsperren oder löschen.</span>
+                <a class="btn btn-secondary btn-small" href="admin/benutzer">Öffnen</a>
+            </div>
+        </Tile>
+    }
+
     <Tile Title="Konten">
         <ul class="list">
             @foreach (var account in accounts)
