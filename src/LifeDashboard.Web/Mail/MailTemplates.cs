@@ -109,6 +109,17 @@ public static class MailTemplates
             text.Append(CultureInfo.InvariantCulture, $"{item.When}  {item.Title} ({item.CalendarName})\n");
         }
 
+        if (content.WeatherLine is not null)
+        {
+            html.Append(Heading("Wetter")).Append(Paragraph(content.WeatherLine));
+            text.Append(CultureInfo.InvariantCulture, $"\n{content.WeatherLine}\n");
+            foreach (var hint in content.WeatherHints)
+            {
+                html.Append(Paragraph("☂ " + hint));
+                text.Append(CultureInfo.InvariantCulture, $"☂ {hint}\n");
+            }
+        }
+
         if (content.Todos.Count > 0)
         {
             html.Append(Heading("Aufgaben"));

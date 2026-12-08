@@ -8,6 +8,7 @@
 @inject IClock Clock
 @inject LifeDashboard.Web.Accounts.SportAccess SportAccess
 @inject LifeDashboard.Infrastructure.Persistence.SqliteTodoStore Todos
+@inject LifeDashboard.Core.Weather.IWeatherProvider Weather
 
 <PageTitle>Dashboard · Life Dashboard</PageTitle>
 
@@ -80,6 +81,24 @@
             </ul>
         </Tile>
 
+        <Tile Title="Wetter" Class="span-third">
+            <a class="tile-link" href="@(weatherPlace is null ? "einstellungen#wetter" : "digest")">
+                @if (weatherPlace is null)
+                {
+                    <div class="muted">Ort unter Einstellungen → Wetter wählen.</div>
+                }
+                else
+                {
+                    <div class="big-number">@weatherNow</div>
+                    <div class="muted">@weatherDetails</div>
+                    @foreach (var hint in weatherHints)
+                    {
+                        <div class="small weather-hint">@hint</div>
+                    }
+                }
+            </a>
+        </Tile>
+
         <Tile Title="Aufgaben" Class="span-third">
             <a class="tile-link" href="aufgaben">
                 <div class="big-number">@todoCount</div>
@@ -103,7 +122,7 @@
             </Tile>
         }
 
-        <Tile Title="Märkte" Class="span-third">
+        <Tile Title="Märkte" Class="@(sportUnlocked ? "span-half" : "span-third")">
             <table class="quotes">
                 @foreach (var q in quotes)
                 {
@@ -117,7 +136,7 @@
             <p class="muted small">@marketSource</p>
         </Tile>
 
-        <Tile Title="Letzter Sync" Class="span-third">
+        <Tile Title="Letzter Sync" Class="@(sportUnlocked ? "span-half" : "span-full")">
             <strong>@syncStatus</strong>
             <div class="muted">@syncDetails</div>
         </Tile>
@@ -131,6 +150,10 @@
     private List<EventItem> today = [];
     private List<EventItem> upcoming = [];
     private List<QuoteItem> quotes = [];
+    private LifeDashboard.Core.Weather.WeatherPlace? weatherPlace;
+    private string weatherNow = "–";
+    private string weatherDetails = string.Empty;
+    private List<string> weatherHints = [];
     private string todoCount = "–";
     private string todoDetails = string.Empty;
     private List<string> todoTitles = [];
@@ -180,6 +203,8 @@
             loaded = true;
             StateHasChanged();
 
+            await LoadWeatherAsync(events.Select(x => x.Event));
+
             var agenda = LifeDashboard.Core.Todos.TodoAgenda.From(await Todos.GetAllAsync(), DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Clock.UtcNow, Clock.LocalTimeZone).Date), Clock.UtcNow);
             todoCount = agenda.DueNow.Count.ToString(CultureInfo.InvariantCulture);
             todoDetails = agenda.DueNow.Count == 0
@@ -219,6 +244,40 @@
             isBusy = false;
             StateHasChanged();
         }
+    }
+
+    private async Task LoadWeatherAsync(IEnumerable<CalendarEvent> events)
+    {
+        weatherPlace = (await Sync.GetUserSettingsAsync()).WeatherPlace;
+        weatherHints = [];
+        if (weatherPlace is null)
+        {
+            return;
+        }
+
+        var result = await Weather.GetForecastAsync(weatherPlace);
+        if (result.IsFailure)
+        {
+            weatherNow = "–";
+            weatherDetails = result.Error.Message;
+            return;
+        }
+
+        var forecast = result.Value;
+        var now = Clock.UtcNow;
+        var zone = Clock.LocalTimeZone;
+        var (text, symbol) = LifeDashboard.Core.Weather.WeatherCodes.Describe(forecast.Code);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
+        weatherNow = $"{symbol} {LifeDashboard.Core.Weather.WeatherAdvice.Degrees(forecast.TemperatureC)}";
+        weatherDetails = forecast.Days.FirstOrDefault(d => d.Date == today) is { } day
+            ? $"{weatherPlace.Name} · {text} · {LifeDashboard.Core.Weather.WeatherAdvice.Degrees(day.MinC)}/{LifeDashboard.Core.Weather.WeatherAdvice.Degrees(day.MaxC)}"
+            : $"{weatherPlace.Name} · {text}";
+        weatherHints.Add(LifeDashboard.Core.Weather.WeatherAdvice.RainHint(forecast, now, zone) ?? "Heute trocken");
+        weatherHints.AddRange(LifeDashboard.Core.Weather.WeatherAdvice.EventHints(
+            forecast,
+            events.Where(e => e.Schedule is TimedSchedule).Select(e => (e.Title, ((TimedSchedule)e.Schedule).StartUtc)),
+            now,
+            zone).Select(h => "☂ " + h));
     }
 
     private async Task LoadHeadlinesAsync()

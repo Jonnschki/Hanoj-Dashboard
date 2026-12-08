@@ -270,6 +270,26 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>Wetter: Open-Meteo, im Demo-Modus feste Demo-Werte (ohne Netzwerk).</summary>
+    public static IServiceCollection AddWeather(this IServiceCollection services, IConfiguration configuration)
+    {
+        var app = configuration.GetSection(AppOptions.Section).Get<AppOptions>() ?? new AppOptions();
+        if (app.UseDemoData)
+        {
+            services.AddSingleton<Core.Weather.IWeatherProvider, Weather.DemoWeatherProvider>();
+            return services;
+        }
+
+        services.AddHttpClient<Weather.OpenMeteoWeatherProvider>(client =>
+            {
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("LifeDashboard/0.1");
+                client.MaxResponseContentBufferSize = 2 * 1024 * 1024;
+            })
+            .AddStandardResilienceHandler();
+        services.AddSingleton<Core.Weather.IWeatherProvider>(sp => sp.GetRequiredService<Weather.OpenMeteoWeatherProvider>());
+        return services;
+    }
+
     /// <summary>Excel- und CSV-Export.</summary>
     public static IServiceCollection AddExport(this IServiceCollection services)
     {
@@ -291,6 +311,7 @@ public static class ServiceCollectionExtensions
         .AddActivities(configuration, signIn)
         .AddMarketData(configuration)
         .AddNews()
+        .AddWeather(configuration)
         .AddExport();
 }
 

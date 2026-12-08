@@ -14,6 +14,12 @@ public sealed record DigestContent(
     IReadOnlyList<NewsStory> Headlines,
     string MarketSource)
 {
+    /// <summary>Wetterzeile ("Wetter Wien: ☁️ 4° · 2°/6° · Regen ab 15 Uhr"), null ohne Ort.</summary>
+    public string? WeatherLine { get; init; }
+
+    /// <summary>Wetterhinweise zu Terminen im Freien.</summary>
+    public IReadOnlyList<string> WeatherHints { get; init; } = [];
+
     /// <summary>Heute oder früher fällige, offene Aufgaben.</summary>
     public IReadOnlyList<LifeDashboard.Core.Todos.TodoItem> Todos { get; init; } = [];
 
@@ -44,6 +50,16 @@ public sealed record DigestContent(
             }
 
             sb.Append(Digest.ToNotificationText());
+            if (WeatherLine is not null)
+            {
+                sb.Append('\n').Append(WeatherLine);
+            }
+
+            foreach (var hint in WeatherHints)
+            {
+                sb.Append("\n☂ ").Append(hint);
+            }
+
             if (TodoLine is not null)
             {
                 sb.Append('\n').Append(TodoLine);
@@ -60,7 +76,7 @@ public sealed record DigestContent(
 }
 
 /// <summary>Stellt den Digest zusammen (für Digest-Seite und Zeitplaner). Netzwerkfehler führen zu einem Digest ohne den jeweiligen Teil.</summary>
-public sealed class DigestService(SyncCoordinator sync, DailyDigestBuilder builder, IMarketDataProvider markets, NewsCoordinator news, IActivityProvider activities, LifeDashboard.Infrastructure.Persistence.SqliteTodoStore todos, IClock clock, ILogger<DigestService> logger)
+public sealed class DigestService(SyncCoordinator sync, DailyDigestBuilder builder, IMarketDataProvider markets, NewsCoordinator news, IActivityProvider activities, LifeDashboard.Infrastructure.Persistence.SqliteTodoStore todos, LifeDashboard.Core.Weather.IWeatherProvider weather, IClock clock, ILogger<DigestService> logger)
 {
     public Task<DigestContent> BuildAsync(CancellationToken ct = default) => BuildAsync([], ct);
 
@@ -101,12 +117,27 @@ public sealed class DigestService(SyncCoordinator sync, DailyDigestBuilder build
             logger.LogInformation("Digest ohne Sport: {Error}", ex.HttpRequestError);
         }
 
+        string? weatherLine = null;
+        IReadOnlyList<string> weatherHints = [];
+        if (settings.WeatherPlace is { } place && (await weather.GetForecastAsync(place, ct)) is { IsSuccess: true } forecast)
+        {
+            weatherLine = LifeDashboard.Core.Weather.WeatherAdvice.DigestLine(forecast.Value, clock.UtcNow, clock.LocalTimeZone);
+            var upcoming = await sync.GetEventsAsync(new DateRange(clock.UtcNow, clock.UtcNow.AddHours(36)), ct);
+            weatherHints = LifeDashboard.Core.Weather.WeatherAdvice.EventHints(
+                forecast.Value,
+                upcoming.Where(e => e.Event.Schedule is TimedSchedule).Select(e => (e.Event.Title, ((TimedSchedule)e.Event.Schedule).StartUtc)),
+                clock.UtcNow,
+                clock.LocalTimeZone);
+        }
+
         var agenda = LifeDashboard.Core.Todos.TodoAgenda.From(await todos.GetAllAsync(), digest.Date, clock.UtcNow);
         return new DigestContent(digest, todays, headlines, quotes.IsSuccess ? markets.Name : "Kurse nicht verfügbar")
         {
             SportLine = sportLine,
             Todos = agenda.DueNow,
             TodoLine = agenda.DigestLine(),
+            WeatherLine = weatherLine,
+            WeatherHints = weatherHints,
         };
     }
 }

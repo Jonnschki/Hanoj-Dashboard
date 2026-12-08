@@ -102,6 +102,9 @@ public sealed record UserSettings
     /// <summary>Eigene Watchlist. Leer = Watchlist aus appsettings.json verwenden.</summary>
     public IReadOnlyList<string> Watchlist { get; init; } = [];
 
+    /// <summary>Ort für das Wetter (Dashboard, Digest). Null = kein Wetter.</summary>
+    public Weather.WeatherPlace? WeatherPlace { get; init; }
+
     /// <summary>
     /// Abonnierte ICS-Kalender fremder Personen/Firmen (immer read-only).
     /// Die URL selbst ist geheim und liegt NICHT hier, sondern im <see cref="Abstractions.ISecureTokenStore"/>
