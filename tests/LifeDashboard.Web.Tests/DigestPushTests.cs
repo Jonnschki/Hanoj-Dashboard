@@ -188,4 +188,19 @@ public sealed class DigestPushTests : IDisposable
         await store.SetDoneAsync(old.Id, true, Now);
         (await factory.UserServices().GetRequiredService<DigestService>().BuildAsync()).Todos.Select(t => t.Title).Should().Equal("Zahnarzt");
     }
+
+    [Fact]
+    public async Task Digest_brings_the_weather_for_the_chosen_place()
+    {
+        var (service, _, phone) = await ArrangeAsync(s => s with { DigestTimes = [Slot], DigestSources = ["Bloomberg"], DigestHeadlineCount = 1, WeatherPlace = new LifeDashboard.Core.Weather.WeatherPlace("Wien", 48.21, 16.37) });
+        using var _ = phone;
+
+        (await service.RunOnceAsync(CancellationToken.None)).Should().Be(Slot);
+
+        Payload(phone, pushes.Bodies.Should().ContainSingle().Subject).GetProperty("body").GetString().Should().Contain("Wetter Wien: ☁️ 4°");
+        var html = Html(await (await factory.SignedInClientAsync()).GetStringAsync("/einstellungen"));
+        html.Should().Contain("Wetter").And.Contain("Wien");
+    }
+
+    private static string Html(string body) => WebUtility.HtmlDecode(body);
 }

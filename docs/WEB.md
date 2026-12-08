@@ -234,6 +234,17 @@ Einfache To-do-Liste je Konto unter `/aufgaben` (Seitenleiste „Aufgaben“, am
   überfällige Aufgaben.
 - Ablage: Tabelle `Todo` in der Datenbank des Kontos (`SqliteTodoStore`), Logik in `LifeDashboard.Core/Todos`.
 
+## Wetter
+Vorhersage von [Open-Meteo](https://open-meteo.com) (frei, ohne Schlüssel, Server in Europa). Jedes Konto wählt seinen
+Ort unter *Einstellungen → Wetter* (Ortssuche); übertragen werden nur der Suchbegriff und die Koordinaten des Orts.
+- **Dashboard:** Kachel „Wetter“ mit aktueller Temperatur, Tagesspanne und „Regen ab 15 Uhr“ bzw. „Heute trocken“.
+- **Termine im Freien:** Steht in den nächsten 36 Stunden ein Termin wie „Laufen“, „Radtour“, „Tennis“, „Wandern“ im
+  Kalender, kommt ein Hinweis bei Regen/Schnee (ab 50 %), Frost oder Hitze, z. B. „Laufen um 18 Uhr – Regen
+  wahrscheinlich (70 %)“.
+- **Digest:** Zeile „Wetter Wien: ☁️ 4° · 0°/7° · Regen ab 15 Uhr“ plus Termin-Hinweise in Push, Mail und auf der Seite.
+- Vorhersagen werden je Ort 15 Minuten zwischengespeichert; im Demo-Modus gibt es feste Demo-Werte ohne Netzwerk.
+- Code: `LifeDashboard.Core/Weather` (Codes, Hinweise), `LifeDashboard.Infrastructure/Weather` (Open-Meteo, Demo).
+
 ## E-Mail-Bot
 Der Bot läuft auf dem eigenen Server (Vorlagen, Zeitplan, Bestätigung, Protokoll). Nur die Zustellung geht über ein
 **eigenes Postfach nur für den Bot**, getrennt von den eigenen Adressen. Direkt vom Server zu senden geht nicht:

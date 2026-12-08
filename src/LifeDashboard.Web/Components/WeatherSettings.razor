@@ -1,0 +1,102 @@
+@* Wetter unter Einstellungen: Ort suchen und wählen (Open-Meteo-Ortssuche). Übertragen wird nur der Suchbegriff. *@
+@using LifeDashboard.Core.Weather
+@inject SyncCoordinator Sync
+@inject IWeatherProvider Weather
+
+<Tile Title="Wetter">
+    <div class="form" id="wetter">
+        @if (place is not null)
+        {
+            <div class="row-action">
+                <span>
+                    <strong class="block">@place.Name</strong>
+                    <span class="muted">@place.Region</span>
+                </span>
+                <button class="btn btn-secondary btn-small" @onclick="ClearAsync" disabled="@isBusy">Entfernen</button>
+            </div>
+        }
+        else
+        {
+            <p class="muted">Noch kein Ort gewählt. Dann zeigen Dashboard und Digest kein Wetter.</p>
+        }
+
+        <form class="todo-due" @onsubmit="SearchAsync">
+            <input class="input" placeholder="Ort suchen, z. B. Wien" maxlength="80" @bind="query" aria-label="Ort" />
+            <button class="btn btn-secondary" type="submit" disabled="@isBusy" aria-busy="@(isBusy ? "true" : "false")">Suchen</button>
+        </form>
+
+        @if (results.Count > 0)
+        {
+            <div class="place-results">
+                @foreach (var hit in results)
+                {
+                    <button class="chip" @onclick="() => ChooseAsync(hit)">@hit.Label</button>
+                }
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(message))
+        {
+            <p class="@(isError ? "notice notice-error" : "notice")" role="status">@message</p>
+        }
+
+        <p class="muted small">Vorhersage von Open-Meteo (Server in Europa, ohne Konto). Übertragen werden nur der Suchbegriff und die Koordinaten des Orts.</p>
+    </div>
+</Tile>
+
+@code {
+    private WeatherPlace? place;
+    private string query = string.Empty;
+    private IReadOnlyList<WeatherPlace> results = [];
+    private string? message;
+    private bool isError;
+    private bool isBusy;
+
+    protected override async Task OnInitializedAsync() => place = (await Sync.GetUserSettingsAsync()).WeatherPlace;
+
+    private async Task SearchAsync()
+    {
+        isBusy = true;
+        try
+        {
+            var found = await Weather.SearchAsync(query);
+            isError = found.IsFailure;
+            results = found.IsSuccess ? found.Value : [];
+            message = found.IsFailure ? found.Error.Message : results.Count == 0 ? "Kein Ort gefunden." : null;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private async Task ChooseAsync(WeatherPlace chosen)
+    {
+        await SaveAsync(chosen);
+        results = [];
+        query = string.Empty;
+        isError = false;
+        message = $"Wetter für {chosen.Name} eingestellt.";
+    }
+
+    private async Task ClearAsync()
+    {
+        await SaveAsync(null);
+        isError = false;
+        message = "Kein Wetter mehr.";
+    }
+
+    private async Task SaveAsync(WeatherPlace? chosen)
+    {
+        isBusy = true;
+        try
+        {
+            await Sync.SaveUserSettingsAsync((await Sync.GetUserSettingsAsync()) with { WeatherPlace = chosen });
+            place = chosen;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+}

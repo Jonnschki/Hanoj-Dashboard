@@ -627,3 +627,7 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 .tile.overdue .tile-title { color: var(--negative); }
 .todo-mini { list-style: none; margin: 6px 0 0; padding: 0; font-size: 14px; }
 .todo-mini li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Wetter */
+.weather-hint { margin-top: 4px; }
+.place-results { display: flex; flex-wrap: wrap; gap: 6px; }
