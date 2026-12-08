@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace LifeDashboard.Web.Users;
 
-/// <summary>Rolle eines Kontos. Admin darf später Benutzer verwalten.</summary>
+/// <summary>Rolle eines Kontos. Admins verwalten die Benutzer (/admin/benutzer).</summary>
 public enum AccountRole
 {
     User,
@@ -102,6 +102,24 @@ public sealed class AccountStore
             }
 
             Save([.. _accounts, account]);
+            return true;
+        }
+    }
+
+    /// <summary>Entfernt ein Konto. False, wenn es nicht (mehr) existiert.</summary>
+    public bool Remove(string id)
+    {
+        lock (_lock)
+        {
+            var index = _accounts.FindIndex(a => a.Id == id);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            var copy = new List<Account>(_accounts);
+            copy.RemoveAt(index);
+            Save(copy);
             return true;
         }
     }

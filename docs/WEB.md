@@ -160,6 +160,13 @@ Konten, Einstellungen, Sync-Protokoll, Strava-Daten, Push-Geräte und Digest. Ni
   alle bisherigen Anmeldungen dieses Kontos. Der Admin kann sein Passwort zusätzlich mit `./deploy/set-password.sh`
   neu setzen (Notweg, wenn der Bot nicht geht).
 - **Sperre:** 5 falsche Passwörter für eine Adresse sperren diese Adresse 15 Minuten (andere Adressen nicht).
+- **Benutzerverwaltung (nur Admin):** `/admin/benutzer` (Seitenleiste „Benutzer“, am Handy *Einstellungen →
+  Benutzerverwaltung*) listet alle Konten mit Rolle, Stand (aktiv, nicht bestätigt, gesperrt) und Anlagedatum.
+  - *Sperren* meldet das Konto sofort überall ab, verhindert neue Anmeldungen und stoppt Digest und
+    Strava-Abgleich; die Daten bleiben. *Entsperren* macht das rückgängig.
+  - *Löschen* (mit Rückfrage) entfernt das Konto aus `accounts.json` und den Ordner `users/<id>/` mit Datenbank und
+    Tokens. Das ist endgültig, nur eine [Datensicherung](#datensicherung) bringt es zurück.
+  - Das eigene Konto lässt sich dort weder sperren noch löschen. Andere Konten sehen die Seite nicht.
 
 Ablage im Volume `app-data` (`/data`): `accounts.json` (Konten mit Passwort-Hash), `users/<id>/lifedashboard.db3` und
 `users/<id>/secrets.dat` je Konto, `keys/` gemeinsam. Im Code: `src/LifeDashboard.Web/Users/` – je Konto ein eigener

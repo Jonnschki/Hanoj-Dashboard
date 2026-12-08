@@ -1,0 +1,115 @@
+@page "/admin/benutzer"
+@* Nur für Admins: Prüfung hier auf der Seite und nochmals in AccountAdminService bei jeder Aktion. *@
+@using LifeDashboard.Web.Users
+@inject AccountAdminService Admin
+@inject CurrentUser User
+
+<PageTitle>Benutzer · Life Dashboard</PageTitle>
+
+<div class="page narrow">
+    <h1 class="page-title">Benutzer</h1>
+
+    @if (User.Account?.Role != AccountRole.Admin)
+    {
+        <p class="notice notice-error" role="status">Kein Zugriff: Diese Seite ist nur für Admins.</p>
+    }
+    else
+    {
+        @if (!string.IsNullOrEmpty(message))
+        {
+            <p class="@(isError ? "notice notice-error" : "notice")" role="status">@message</p>
+        }
+
+        <Tile Title="@($"{accounts.Count} Konten")">
+            <ul class="list user-list">
+                @foreach (var account in accounts)
+                {
+                    var self = account.Id == User.Account?.Id;
+                    <li>
+                        <div class="user-info">
+                            <strong>@account.Email</strong>
+                            <span class="muted small">
+                                @(account.Role == AccountRole.Admin ? "Admin" : "Benutzer") ·
+                                seit @account.CreatedUtc.ToLocalTime().ToString("dd.MM.yyyy")
+                            </span>
+                            <span class="user-badges">
+                                @if (account.Blocked)
+                                {
+                                    <span class="badge badge-negative">Gesperrt</span>
+                                }
+                                else if (!account.EmailConfirmed)
+                                {
+                                    <span class="badge">Nicht bestätigt</span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-positive">Aktiv</span>
+                                }
+                                @if (self)
+                                {
+                                    <span class="badge">Du</span>
+                                }
+                            </span>
+                        </div>
+                        @if (!self)
+                        {
+                            <div class="button-row">
+                                @if (confirmDelete == account.Id)
+                                {
+                                    <span class="small error">Konto und alle Daten endgültig löschen?</span>
+                                    <button class="btn btn-danger btn-small" @onclick="() => DeleteAsync(account)" disabled="@isBusy" aria-busy="@(isBusy ? "true" : "false")">Endgültig löschen</button>
+                                    <button class="btn btn-secondary btn-small" @onclick="() => confirmDelete = null" disabled="@isBusy">Abbrechen</button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-secondary btn-small" @onclick="() => SetBlockedAsync(account, !account.Blocked)" disabled="@isBusy">
+                                        @(account.Blocked ? "Entsperren" : "Sperren")
+                                    </button>
+                                    <button class="btn btn-secondary btn-small btn-danger-text" @onclick="() => confirmDelete = account.Id" disabled="@isBusy">Löschen</button>
+                                }
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+            <p class="muted small">
+                Sperren meldet das Konto sofort überall ab und stoppt Digest und Strava-Abgleich; die Daten bleiben.
+                Löschen entfernt das Konto mit Kalender-Verbindungen, Einstellungen und Sport-Daten. Neue Konten entstehen
+                über „Konto anlegen“ auf der Login-Seite.
+            </p>
+        </Tile>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<Account> accounts = [];
+    private string? confirmDelete;
+    private string message = string.Empty;
+    private bool isError;
+    private bool isBusy;
+
+    protected override void OnInitialized() => accounts = User.Account?.Role == AccountRole.Admin ? Admin.All : [];
+
+    private Task SetBlockedAsync(Account account, bool blocked)
+        => RunAsync(() => Admin.SetBlockedAsync(User.Account, account.Id, blocked), $"{account.Email} {(blocked ? "gesperrt" : "entsperrt")}.");
+
+    private Task DeleteAsync(Account account)
+        => RunAsync(() => Admin.DeleteAsync(User.Account, account.Id), $"{account.Email} mit allen Daten gelöscht.");
+
+    private async Task RunAsync(Func<Task<LifeDashboard.Core.Common.Result>> action, string success)
+    {
+        isBusy = true;
+        try
+        {
+            var result = await action();
+            isError = result.IsFailure;
+            message = result.IsSuccess ? success : result.Error.Message;
+            confirmDelete = null;
+            accounts = Admin.All;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+}

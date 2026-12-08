@@ -19,6 +19,10 @@
                 <span class="icon" style="--icon: url('icons/@(item.Icon).svg')"></span>@item.Title
             </NavLink>
         }
+        @if (User.Account?.Role == LifeDashboard.Web.Users.AccountRole.Admin)
+        {
+            <NavLink class="side-link" href="admin/benutzer"><span class="icon" style="--icon: url('icons/users.svg')"></span>Benutzer</NavLink>
+        }
         <NavLink class="side-link" href="einstellungen"><span class="icon" style="--icon: url('icons/settings.svg')"></span>Einstellungen</NavLink>
         <form method="post" action="abmelden" class="logout">
             <AntiforgeryToken />

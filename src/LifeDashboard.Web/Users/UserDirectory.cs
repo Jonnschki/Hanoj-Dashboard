@@ -40,7 +40,9 @@ public sealed class UserDirectory(IServiceProvider root, AccountStore accounts, 
     public IServiceProvider For(Account account)
     {
         ArgumentNullException.ThrowIfNull(account);
-        if (!account.IsActive)
+        // Gegen den aktuellen Stand prüfen: Ein in einer Verbindung zwischengespeichertes Konto kann inzwischen
+        // gesperrt oder gelöscht sein und darf dann keinen (neuen) Container bekommen.
+        if (accounts.Find(account.Id) is not { IsActive: true })
         {
             throw new InvalidOperationException("Konto ist nicht aktiv.");
         }
