@@ -1,5 +1,5 @@
 # Web-Version des Life Dashboards (src/LifeDashboard.Web) für den eigenen Server. Siehe docs/WEB.md.
-# Gebaut wird nur das Web-Projekt mit Core und Infrastructure, nicht die MAUI-App.
+# Gebaut wird das Web-Projekt mit Core und Infrastructure.
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
@@ -13,8 +13,6 @@ RUN dotnet restore src/LifeDashboard.Web/LifeDashboard.Web.csproj
 
 COPY src/LifeDashboard.Core/ src/LifeDashboard.Core/
 COPY src/LifeDashboard.Infrastructure/ src/LifeDashboard.Infrastructure/
-# Gemeinsame Dienste, die das Web-Projekt aus der App verlinkt (SyncCoordinator, NewsCoordinator, DigestService)
-COPY src/LifeDashboard.App/Services/ src/LifeDashboard.App/Services/
 COPY src/LifeDashboard.Web/ src/LifeDashboard.Web/
 RUN dotnet publish src/LifeDashboard.Web/LifeDashboard.Web.csproj -c Release -o /app --no-restore
 

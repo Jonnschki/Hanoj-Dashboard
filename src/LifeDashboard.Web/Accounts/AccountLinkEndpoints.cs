@@ -1,5 +1,5 @@
 using System.Text.Json;
-using LifeDashboard.App.Services;
+using LifeDashboard.Web.Services;
 using LifeDashboard.Core.Domain;
 using LifeDashboard.Infrastructure.Auth;
 using Microsoft.AspNetCore.DataProtection;

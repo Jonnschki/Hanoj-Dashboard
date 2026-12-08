@@ -1,5 +1,5 @@
 using System.Globalization;
-using LifeDashboard.App.Services;
+using LifeDashboard.Web.Services;
 using LifeDashboard.Core.Abstractions;
 using LifeDashboard.Infrastructure;
 using LifeDashboard.Web;
@@ -60,7 +60,7 @@ builder.Services.AddSingleton<PushSubscriptionStore>();
 builder.Services.AddHttpClient<WebPushSender>(client => client.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddTransient<INotificationService, WebPushNotificationService>();
 
-// Gemeinsame App-Dienste (aus LifeDashboard.App verlinkt). Ein Benutzer → Singletons wie in der App.
+// Gemeinsame Dienste (Services/). Ein Benutzer → Singletons.
 builder.Services.AddSingleton<SyncCoordinator>();
 builder.Services.AddSingleton<NewsCoordinator>();
 builder.Services.AddSingleton<DigestService>();

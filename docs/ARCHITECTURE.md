@@ -1,5 +1,8 @@
 # Architektur
 
+> **Hinweis:** `LifeDashboard.App` (MAUI) ist archiviert (`archiv/`). Die aktive Oberfläche ist `LifeDashboard.Web`
+> (Blazor), die `SyncCoordinator`, `NewsCoordinator` und `DigestService` selbst enthält.
+
 ## Überblick
 
 ```

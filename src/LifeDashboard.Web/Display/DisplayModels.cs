@@ -1,10 +1,10 @@
 using System.Globalization;
-using LifeDashboard.App.Services;
+using LifeDashboard.Web.Services;
 using LifeDashboard.Core.Domain;
 
 namespace LifeDashboard.Web.Display;
 
-// Anzeigemodelle 1:1 wie in der App (LifeDashboard.App/ViewModels/DisplayModels.cs, NewsViewModel.cs).
+// Anzeigemodelle der Web-App (ursprünglich aus der archivierten Windows-App übernommen).
 // Zeiten werden in der Zeitzone des Servers angezeigt (Container: TZ=Europe/Vienna).
 
 /// <summary>Anzeigemodell für einen Termin.</summary>
