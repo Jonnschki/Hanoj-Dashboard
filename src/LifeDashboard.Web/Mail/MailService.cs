@@ -118,6 +118,10 @@ public sealed class MailService(MailSender sender, UserIdentity user, IClock clo
         return sender.SendAsync(user.Email, MailTemplates.Test(local), "Test", ct);
     }
 
+    /// <summary>Wochenrückblick an die Kontoadresse.</summary>
+    public Task<Result> SendWeeklyReviewAsync(WeeklyReview review, CancellationToken ct = default)
+        => sender.SendAsync(user.Email, MailTemplates.WeeklyReview(review, sender.PublicBaseUri), "Wochenrückblick", ct);
+
     /// <summary>Daily Digest an die Kontoadresse.</summary>
     public Task<Result> SendDigestAsync(DigestContent content, string title, CancellationToken ct = default)
         => sender.SendAsync(user.Email, MailTemplates.Digest(content, title, sender.PublicBaseUri), "Digest", ct);

@@ -1,0 +1,81 @@
+@* Wochenrückblick unter Einstellungen: an/aus, Tag und Uhrzeit, Vorschau und Testversand. *@
+@using LifeDashboard.Web.Mail
+@inject SyncCoordinator Sync
+@inject WeeklyReviewService Reviews
+@inject MailService Mail
+
+<Tile Title="Wochenrückblick">
+    <div class="form">
+        <label class="switch-row">
+            <span>Wochenrückblick per Mail (und kurz per Push)</span>
+            <input type="checkbox" class="switch" @bind="enabled" @bind:after="SaveAsync" />
+        </label>
+        <div class="todo-due">
+            <select class="input" aria-label="Tag" @bind="day" @bind:after="SaveAsync">
+                @foreach (var d in Days)
+                {
+                    <option value="@d">@De.DateTimeFormat.GetDayName(d)</option>
+                }
+            </select>
+            <input class="input" type="time" aria-label="Uhrzeit" @bind="time" @bind:after="SaveAsync" />
+        </div>
+        <div class="button-row">
+            <a class="btn btn-secondary btn-small" href="rueckblick">Vorschau</a>
+            <button class="btn btn-secondary btn-small" @onclick="SendNowAsync" disabled="@(isBusy || !mailReady)" aria-busy="@(isBusy ? "true" : "false")">Jetzt per Mail senden</button>
+        </div>
+        @if (!mailReady)
+        {
+            <p class="muted small">Für die Mail muss der E-Mail-Bot am Server eingerichtet sein; der Push kommt auch ohne.</p>
+        }
+        @if (!string.IsNullOrEmpty(message))
+        {
+            <p class="@(isError ? "notice notice-error" : "notice")" role="status">@message</p>
+        }
+        <p class="muted small">Sport der Woche mit Zielen und Bestwerten, erledigte Aufgaben, Termine der nächsten Woche, Wetter am Montag und die Watchlist.</p>
+    </div>
+</Tile>
+
+@code {
+    private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
+    private static readonly DayOfWeek[] Days = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
+
+    private bool enabled;
+    private DayOfWeek day = DayOfWeek.Sunday;
+    private TimeOnly time = new(18, 0);
+    private bool mailReady;
+    private bool isBusy;
+    private bool isError;
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var settings = await Sync.GetUserSettingsAsync();
+        enabled = settings.WeeklyReviewEnabled;
+        day = settings.WeeklyReviewDay;
+        time = settings.WeeklyReviewTime;
+        mailReady = (await Mail.GetStatusAsync()).IsReady;
+    }
+
+    private async Task SaveAsync()
+    {
+        var current = await Sync.GetUserSettingsAsync();
+        await Sync.SaveUserSettingsAsync(current with { WeeklyReviewEnabled = enabled, WeeklyReviewDay = day, WeeklyReviewTime = time });
+        isError = false;
+        message = enabled ? $"Wochenrückblick jeden {De.DateTimeFormat.GetDayName(day)} um {time:HH\\:mm}." : "Wochenrückblick aus.";
+    }
+
+    private async Task SendNowAsync()
+    {
+        isBusy = true;
+        try
+        {
+            var result = await Mail.SendWeeklyReviewAsync(await Reviews.BuildAsync());
+            isError = result.IsFailure;
+            message = result.IsSuccess ? "Wochenrückblick verschickt." : result.Error.Message;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+}

@@ -1,0 +1,103 @@
+@page "/rueckblick"
+@inject WeeklyReviewService Reviews
+
+<PageTitle>Wochenrückblick · Life Dashboard</PageTitle>
+
+<div class="page narrow">
+    <h1 class="page-title">Wochenrückblick</h1>
+    <p class="muted">@(review?.Title ?? "Wird erstellt …")</p>
+
+    @if (review is not null)
+    {
+        <Tile Title="Sport">
+            @if (review.SportText is null)
+            {
+                <p class="muted">Keine Aktivitäten.</p>
+            }
+            else
+            {
+                <p><a href="sport">@review.SportText</a></p>
+                @if (review.StrengthText is { } strength)
+                {
+                    <p class="muted">@strength</p>
+                }
+
+                @foreach (var record in review.NewRecords)
+                {
+                    <div>🏆 <strong>@record.Exercise</strong> <span class="muted small">@record.WeightKg.ToString("0.#", De) kg × @record.Reps · ≈ @record.EstimatedOneRepMax.ToString("0.#", De) kg 1RM</span></div>
+                }
+            }
+        </Tile>
+
+        <Tile Title="Aufgaben">
+            <p><a href="aufgaben">@review.TodosDone erledigt · @review.TodosOpen offen@(review.TodosOverdue > 0 ? $" · {review.TodosOverdue} überfällig" : string.Empty)</a></p>
+            @if (review.TodosNextWeek.Count > 0)
+            {
+                <strong class="block">Nächste Woche fällig</strong>
+                <ul class="list">
+                    @foreach (var todo in review.TodosNextWeek)
+                    {
+                        <li>☐ @todo.Title <span class="muted small">· @todo.DueDate!.Value.ToString("ddd d.M.", De)</span></li>
+                    }
+                </ul>
+            }
+        </Tile>
+
+        <Tile Title="Nächste Woche">
+            @if (review.NextWeek.Count == 0)
+            {
+                <p class="muted">Keine Termine.</p>
+            }
+            @foreach (var day in review.NextWeek)
+            {
+                <strong class="block review-day">@day.Date.ToString("dddd, d. MMMM", De)</strong>
+                <ul class="list">
+                    @foreach (var e in day.Events)
+                    {
+                        <li class="event">
+                            <span class="muted when">@e.When</span>
+                            <span class="event-body"><strong class="truncate">@e.Title</strong> <span class="muted small">@e.CalendarName</span></span>
+                        </li>
+                    }
+                </ul>
+            }
+            @if (review.WeatherLine is { } weather)
+            {
+                <p class="muted small">@weather</p>
+            }
+        </Tile>
+
+        @if (review.Quotes.Count > 0)
+        {
+            <Tile Title="Märkte">
+                <table class="quotes">
+                    @foreach (var q in review.Quotes.Select(QuoteItem.From))
+                    {
+                        <tr>
+                            <th>@q.Symbol</th>
+                            <td>@q.Price</td>
+                            <td class="@(q.IsUp ? "up" : "down")">@q.Change</td>
+                        </tr>
+                    }
+                </table>
+                <p class="muted small">@review.MarketSource · Veränderung zum Vortag</p>
+            </Tile>
+        }
+
+        <p class="muted small">Ab Freitag zeigt der Rückblick die laufende Woche, Montag bis Donnerstag die vergangene. Versand per Mail: <a href="einstellungen">Einstellungen → Wochenrückblick</a>.</p>
+    }
+</div>
+
+@code {
+    private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
+    private WeeklyReview? review;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            review = await Reviews.BuildAsync();
+            StateHasChanged();
+        }
+    }
+}

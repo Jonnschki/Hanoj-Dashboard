@@ -238,6 +238,15 @@ Einfache To-do-Liste je Konto unter `/aufgaben` (Seitenleiste „Aufgaben“, am
   überfällige Aufgaben.
 - Ablage: Tabelle `Todo` in der Datenbank des Kontos (`SqliteTodoStore`), Logik in `LifeDashboard.Core/Todos`.
 
+## Wochenrückblick
+Einmal pro Woche eine Zusammenfassung per Mail (E-Mail-Bot) und kurz per Push, einzustellen unter
+*Einstellungen → Wochenrückblick* (an/aus, Tag, Uhrzeit; Standard Sonntag 18:00). Vorschau jederzeit unter `/rueckblick`.
+- Inhalt: Sport der Woche (Einheiten, km/Zeit gegen die Ziele, Vergleich zur Vorwoche, Serie, Krafttraining-Volumen,
+  neue Bestwerte), Aufgaben (erledigt, offen, überfällig, nächste Woche fällig), Termine der nächsten Woche je Tag,
+  Wetter am Montag, Watchlist.
+- Ab Freitag zeigt er die laufende Woche, Montag bis Donnerstag die vergangene.
+- Dienst `WeeklyReviewScheduler` prüft jede Minute, holt bis zu 2 Stunden nach und schickt je Woche nur einmal.
+
 ## Wetter
 Vorhersage von [Open-Meteo](https://open-meteo.com) (frei, ohne Schlüssel, Server in Europa). Jedes Konto wählt seinen
 Ort unter *Einstellungen → Wetter* (Ortssuche); übertragen werden nur der Suchbegriff und die Koordinaten des Orts.

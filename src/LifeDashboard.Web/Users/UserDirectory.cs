@@ -114,6 +114,7 @@ public sealed class UserDirectory(IServiceProvider root, AccountStore accounts, 
         services.AddSingleton<SyncCoordinator>();
         services.AddSingleton<NewsCoordinator>();
         services.AddSingleton<DigestService>();
+        services.AddSingleton<WeeklyReviewService>();
         services.AddSingleton(SportAccess.FromServices);
         services.AddSingleton<MailService>();
 

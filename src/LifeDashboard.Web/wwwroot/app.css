@@ -639,3 +639,4 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 .line-chart .dot { fill: var(--primary); stroke: var(--surface, #fff); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .line-chart .grid { stroke: var(--separator); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
 .line-chart figcaption { display: flex; justify-content: space-between; gap: 8px; }
+.review-day { margin-top: 10px; }

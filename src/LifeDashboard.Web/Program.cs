@@ -80,6 +80,8 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<DigestPushService>
 builder.Services.AddHostedService<StravaSyncService>();
 builder.Services.AddSingleton<TodoReminderService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<TodoReminderService>());
+builder.Services.AddSingleton<WeeklyReviewScheduler>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<WeeklyReviewScheduler>());
 
 // Login: E-Mail + Passwort, Cookie. Bei jeder Anfrage wird geprüft, ob das Konto noch aktiv ist.
 builder.Services.AddSingleton<LoginThrottle>();
