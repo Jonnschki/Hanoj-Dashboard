@@ -258,6 +258,22 @@ Ort unter *Einstellungen → Wetter* (Ortssuche); übertragen werden nur der Suc
 - Vorhersagen werden je Ort 15 Minuten zwischengespeichert; im Demo-Modus gibt es feste Demo-Werte ohne Netzwerk.
 - Code: `LifeDashboard.Core/Weather` (Codes, Hinweise), `LifeDashboard.Infrastructure/Weather` (Open-Meteo, Demo).
 
+## Finanzen
+Seite `/finanzen` (Seitenleiste „Finanzen“). Keine Verbindung zur Bank und keine Zugangsdaten: alles liegt in der
+Datenbank des Kontos (Tabellen `Holding` und `BankTransaction`, Migration 4) und ist in der Datensicherung enthalten.
+- **Depot:** Positionen mit Symbol (Yahoo-Schreibweise wie in der Watchlist, z. B. `VWCE.DE`), Stückzahl und
+  Einstandspreis. Kurse kommen vom selben Anbieter wie die Märkte-Kachel; angezeigt werden Wert, Gewinn/Verlust und
+  Tagesveränderung je Position und als Summe je Währung (keine Umrechnung). Beim Anlegen wird geprüft, ob es zum Symbol
+  einen Kurs gibt.
+- **Budget:** CSV-Export aus dem Online-Banking hochladen (max. 2 MB, UTF-8 oder Windows-1252). Trennzeichen und Spalten
+  für Datum, Betrag und Text werden geraten und können geändert werden; die Zuordnung wird gemerkt. Jede Buchung bekommt
+  eine ID aus Datum, Betrag und Text, ein erneuter Import desselben Zeitraums legt also nichts doppelt an.
+- **Kategorien:** eingebaute Stichwörter für Österreich (BILLA, SPAR, Hofer, ÖBB, Wien Energie, …), Gutschriften ohne
+  Treffer gelten als Einkommen. Kategorie je Buchung änderbar; eigene Regeln („Text enthält … → Kategorie“) gehen vor und
+  werden sofort auf alle Buchungen angewendet. „Umbuchung“ zählt weder als Einnahme noch als Ausgabe.
+- **Limits:** Monatslimit je Kategorie mit Fortschrittsbalken (rot bei Überschreitung).
+- Code: `LifeDashboard.Core/Finance` (CSV, Kategorien, Monat, Depot), `SqliteFinanceStore`, `FinanzenPage.razor`.
+
 ## E-Mail-Bot
 Der Bot läuft auf dem eigenen Server (Vorlagen, Zeitplan, Bestätigung, Protokoll). Nur die Zustellung geht über ein
 **eigenes Postfach nur für den Bot**, getrennt von den eigenen Adressen. Direkt vom Server zu senden geht nicht:
