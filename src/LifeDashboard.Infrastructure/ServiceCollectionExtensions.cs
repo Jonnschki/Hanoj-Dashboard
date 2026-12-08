@@ -28,6 +28,7 @@ public static class ServiceCollectionExtensions
         services.Configure<StravaOptions>(configuration.GetSection(StravaOptions.Section));
         services.Configure<MarketDataOptions>(configuration.GetSection(MarketDataOptions.Section));
         services.Configure<SyncSettings>(configuration.GetSection(SyncSettings.Section));
+        services.Configure<AssistantOptions>(configuration.GetSection(AssistantOptions.Section));
         return services;
     }
 
@@ -291,6 +292,18 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>„Frag das Dashboard“: cortecs-Client (vorbereitet, standardmäßig aus, noch nirgends eingebunden).</summary>
+    public static IServiceCollection AddAssistant(this IServiceCollection services)
+    {
+        services.AddHttpClient<Assistant.CortecsAssistantClient>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(60);
+            client.MaxResponseContentBufferSize = 1024 * 1024;
+        });
+        services.AddSingleton<Core.Assistant.IAssistantClient>(sp => sp.GetRequiredService<Assistant.CortecsAssistantClient>());
+        return services;
+    }
+
     /// <summary>Excel- und CSV-Export.</summary>
     public static IServiceCollection AddExport(this IServiceCollection services)
     {
@@ -313,6 +326,7 @@ public static class ServiceCollectionExtensions
         .AddMarketData(configuration)
         .AddNews()
         .AddWeather(configuration)
+        .AddAssistant()
         .AddExport();
 }
 

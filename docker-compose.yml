@@ -33,6 +33,11 @@ services:
       Strava__ClientId: ${STRAVA_CLIENT_ID:-}
       Strava__ClientSecret: ${STRAVA_CLIENT_SECRET:-}
       MarketData__ApiKey: ${FINNHUB_API_KEY:-}
+      # "Frag das Dashboard" (vorbereitet, standardmäßig aus): cortecs mit EU-Routing
+      Assistant__Enabled: ${ASSISTANT_ENABLED:-false}
+      Assistant__BaseUrl: ${CORTECS_BASE_URL:-https://api.cortecs.ai/v1}
+      Assistant__ApiKey: ${CORTECS_API_KEY:-}
+      Assistant__Model: ${CORTECS_MODEL:-}
       # E-Mail-Bot (eigenes Bot-Postfach, SMTP)
       Mail__Host: ${MAIL_HOST:-}
       Mail__Port: ${MAIL_PORT:-587}

@@ -105,3 +105,25 @@ public sealed class SyncSettings
     /// <summary>Uhrzeit des Daily Digests (lokal).</summary>
     public TimeOnly DigestTime { get; set; } = new(6, 30);
 }
+
+/// <summary>
+/// "Frag das Dashboard" über cortecs (OpenAI-kompatibel, EU-Routing). Vorbereitet, standardmäßig AUS:
+/// ohne Enabled=true, Schlüssel und Modell verlässt keine Anfrage den Server. Schlüssel nur über die .env.
+/// </summary>
+public sealed class AssistantOptions
+{
+    public const string Section = "Assistant";
+
+    public bool Enabled { get; set; }
+
+    public string BaseUrl { get; set; } = "https://api.cortecs.ai/v1";
+
+    public string? ApiKey { get; set; }
+
+    public string? Model { get; set; }
+
+    public int MaxOutputTokens { get; set; } = 800;
+
+    public bool IsConfigured => Enabled && !string.IsNullOrWhiteSpace(ApiKey) && !string.IsNullOrWhiteSpace(Model)
+        && Uri.TryCreate(BaseUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
+}
