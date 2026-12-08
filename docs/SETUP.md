@@ -1,5 +1,9 @@
 # Setup
 
+> **Hinweis:** Die Abschnitte zur Windows-App (MAUI) und zu iOS betreffen nur noch die archivierte App unter `archiv/`.
+> Für die Web-App gilt [WEB.md](WEB.md); die OAuth-Registrierungen weiter unten sind für die Web-App sinngemäß gleich
+> (Rückleitungsadressen siehe WEB.md).
+
 ## 1. Windows (Entwicklung und Start)
 
 **Voraussetzungen**

@@ -15,12 +15,6 @@
     <ProjectReference Include="..\LifeDashboard.Infrastructure\LifeDashboard.Infrastructure.csproj" />
   </ItemGroup>
 
-  <ItemGroup Label="Gemeinsame Dienste aus der MAUI-App (plattformunabhängig)">
-    <Compile Include="..\LifeDashboard.App\Services\SyncCoordinator.cs" Link="Shared\SyncCoordinator.cs" />
-    <Compile Include="..\LifeDashboard.App\Services\NewsCoordinator.cs" Link="Shared\NewsCoordinator.cs" />
-    <Compile Include="..\LifeDashboard.App\Services\DigestService.cs" Link="Shared\DigestService.cs" />
-  </ItemGroup>
-
   <ItemGroup>
     <InternalsVisibleTo Include="LifeDashboard.Web.Tests" />
   </ItemGroup>

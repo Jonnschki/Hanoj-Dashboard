@@ -1,4 +1,4 @@
-using LifeDashboard.App.Services;
+using LifeDashboard.Web.Services;
 using LifeDashboard.Core.Abstractions;
 using LifeDashboard.Core.Domain;
 
