@@ -182,11 +182,15 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<IAccountConnector>(sp => new Auth.OAuthAccountConnector(sp.GetRequiredKeyedService<Auth.OAuthSession>(ProviderKind.Google)));
         services.AddSingleton<IAccountConnector>(sp => new Auth.OAuthAccountConnector(sp.GetRequiredKeyedService<Auth.OAuthSession>(ProviderKind.Strava)));
+
+        // Eigene Strava-API-App aus den Einstellungen (verschlüsselt im Token-Speicher), ersetzt die Konfiguration.
+        services.AddSingleton<StravaCredentialStore>();
     }
 
     /// <summary>Strava (bzw. Demo-Aktivitäten) inkl. HttpClient mit Retry/Backoff/Timeout.</summary>
     public static IServiceCollection AddActivities(this IServiceCollection services, IConfiguration configuration, SignInMode signIn = SignInMode.Desktop)
     {
+        services.AddSingleton<Persistence.SqliteActivityStore>();
         var app = configuration.GetSection(AppOptions.Section).Get<AppOptions>() ?? new AppOptions();
         if (app.UseDemoData)
         {
@@ -197,9 +201,18 @@ public static class ServiceCollectionExtensions
         AddAccounts(services, configuration, signIn);
         services.AddHttpClient("strava", (sp, client) => client.BaseAddress = sp.GetRequiredService<IOptions<StravaOptions>>().Value.BaseAddress)
             .AddStandardResilienceHandler(); // Polly v8: Retry (exp. Backoff + Jitter, beachtet Retry-After), Circuit Breaker, Timeouts
-        services.AddSingleton<IActivityProvider>(sp => new StravaActivityProvider(
+        services.AddSingleton(sp => new StravaActivityProvider(
             sp.GetRequiredService<IHttpClientFactory>().CreateClient("strava"),
             sp.GetRequiredKeyedService<Auth.OAuthSession>(ProviderKind.Strava)));
+
+        // Aktivitäten lokal speichern (Auswertungen ohne API-Anfragen), Abgleich höchstens alle 30 Minuten.
+        services.AddSingleton(sp => new StravaActivitySync(
+            sp.GetRequiredService<StravaActivityProvider>(),
+            sp.GetRequiredKeyedService<Auth.OAuthSession>(ProviderKind.Strava).IsConnectedAsync,
+            sp.GetRequiredService<Persistence.SqliteActivityStore>(),
+            sp.GetRequiredService<IClock>(),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<StravaActivitySync>>()));
+        services.AddSingleton<IActivityProvider, CachedActivityProvider>();
         return services;
     }
 

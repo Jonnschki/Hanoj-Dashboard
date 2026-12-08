@@ -1,0 +1,138 @@
+@* Strava unter Einstellungen: eigene API-App (Client-ID/Secret, verschlüsselt), Wochenziel, Abgleich. *@
+@using LifeDashboard.Infrastructure.Persistence
+@using LifeDashboard.Infrastructure.Strava
+@using Microsoft.Extensions.Options
+@inject StravaCredentialStore Credentials
+@inject SqliteActivityStore ActivityStore
+@inject SyncCoordinator Sync
+@inject IServiceProvider Services
+@inject IOptions<WebOptions> Options
+
+<Tile Title="Strava &amp; Sport">
+    <div class="form">
+        <p class="muted small">
+            Eigene API-App auf <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener noreferrer">strava.com/settings/api</a>
+            anlegen. Als <strong>Authorization Callback Domain</strong> dort <code>@callbackDomain</code> eintragen.
+            Danach Client-ID und Client-Secret hier speichern und oben bei „Konten“ Strava verbinden.
+        </p>
+        <span class="muted">@credentialStatus</span>
+        <input class="input" inputmode="numeric" autocomplete="off" placeholder="Client-ID (Zahl)" @bind="clientId" />
+        <input class="input" type="password" autocomplete="off" placeholder="Client-Secret (40 Zeichen)" @bind="clientSecret" />
+        <button class="btn btn-secondary" @onclick="SaveCredentialsAsync">Zugangsdaten speichern</button>
+
+        <strong>Wochenziel (Einheiten pro Woche)</strong>
+        <select class="input" @bind="weeklyGoal" @bind:after="SaveGoalAsync">
+            @for (var n = 1; n <= 7; n++)
+            {
+                <option value="@n">@n</option>
+            }
+        </select>
+
+        <span class="muted">@syncStatus</span>
+        @if (canSync)
+        {
+            <button class="btn btn-secondary" @onclick="SyncNowAsync" disabled="@isSyncing">@(isSyncing ? "Gleicht ab …" : "Jetzt abgleichen")</button>
+        }
+        @if (!string.IsNullOrEmpty(message))
+        {
+            <p class="muted" role="status">@message</p>
+        }
+        <p class="muted small">
+            Aktivitäten werden alle 30 Minuten geholt und auf dem Server gespeichert. Für Krafttrainings aus Hevy wird zusätzlich die
+            Beschreibung mit Übungen und Sätzen geladen (in Hevy: Strava-Verbindung mit Beschreibung teilen).
+        </p>
+    </div>
+</Tile>
+
+@code {
+    private string clientId = string.Empty;
+    private string clientSecret = string.Empty;
+    private string credentialStatus = string.Empty;
+    private string callbackDomain = "die Adresse des Dashboards";
+    private int weeklyGoal = 3;
+    private string syncStatus = string.Empty;
+    private string message = string.Empty;
+    private bool canSync;
+    private bool isSyncing;
+
+    protected override void OnInitialized()
+    {
+        canSync = Services.GetService<StravaActivitySync>() is not null;
+        if (Uri.TryCreate(Options.Value.PublicBaseUrl, UriKind.Absolute, out var url))
+        {
+            callbackDomain = url.Host;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        var stored = await Credentials.GetAsync();
+        clientId = stored?.ClientId ?? string.Empty;
+        credentialStatus = stored is not null
+            ? $"Eigene Zugangsdaten gespeichert (Client-ID {stored.ClientId}). Zum Ändern neu eingeben."
+            : "Noch keine eigenen Zugangsdaten (es gilt die Server-Konfiguration, falls vorhanden).";
+        weeklyGoal = Math.Clamp((await Sync.GetUserSettingsAsync()).SportWeeklyGoal, 1, 7);
+        await RefreshStatusAsync();
+        StateHasChanged();
+    }
+
+    private async Task RefreshStatusAsync()
+    {
+        var count = await ActivityStore.CountAsync();
+        var last = await ActivityStore.GetLastSyncAsync();
+        syncStatus = last is { } l
+            ? $"{count} Aktivitäten gespeichert · letzter Abgleich {l.ToLocalTime():dd.MM. HH:mm}"
+            : canSync ? "Noch nicht abgeglichen." : "Demo-Modus: Beispieldaten, kein Abgleich.";
+    }
+
+    private async Task SaveCredentialsAsync()
+    {
+        var result = await Credentials.SaveAsync(clientId, clientSecret);
+        clientSecret = string.Empty; // Secret nicht im Eingabefeld stehen lassen
+        if (result.IsFailure)
+        {
+            message = result.Error.Message;
+            return;
+        }
+
+        credentialStatus = $"Eigene Zugangsdaten gespeichert (Client-ID {clientId.Trim()}). Zum Ändern neu eingeben.";
+        message = "Gespeichert. Jetzt oben bei „Konten“ Strava verbinden.";
+    }
+
+    private async Task SaveGoalAsync()
+    {
+        var current = await Sync.GetUserSettingsAsync();
+        await Sync.SaveUserSettingsAsync(current with { SportWeeklyGoal = weeklyGoal });
+        message = $"Wochenziel: {weeklyGoal} Einheiten.";
+    }
+
+    private async Task SyncNowAsync()
+    {
+        if (Services.GetService<StravaActivitySync>() is not { } sync)
+        {
+            return;
+        }
+
+        isSyncing = true;
+        message = string.Empty;
+        StateHasChanged();
+        try
+        {
+            var result = await sync.SyncAsync();
+            message = result.IsSuccess
+                ? $"Abgeglichen: {result.Value.Activities} Aktivitäten geprüft, {result.Value.DetailsLoaded} Krafttrainings mit Sätzen geladen"
+                  + (result.Value.DetailsPending > 0 ? $", {result.Value.DetailsPending} folgen beim nächsten Abgleich (Strava-Limit)." : ".")
+                : result.Error.Message;
+            await RefreshStatusAsync();
+        }
+        finally
+        {
+            isSyncing = false;
+        }
+    }
+}

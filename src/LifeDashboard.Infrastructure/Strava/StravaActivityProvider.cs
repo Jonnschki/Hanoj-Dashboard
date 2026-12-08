@@ -16,7 +16,17 @@ public sealed record StravaActivityDto(
     [property: JsonPropertyName("timezone")] string? Timezone,
     [property: JsonPropertyName("elapsed_time")] int ElapsedTimeSeconds,
     [property: JsonPropertyName("moving_time")] int MovingTimeSeconds,
-    [property: JsonPropertyName("distance")] double DistanceMeters);
+    [property: JsonPropertyName("distance")] double DistanceMeters)
+{
+    [JsonPropertyName("description")]
+    public string? Description { get; init; }
+
+    [JsonPropertyName("average_heartrate")]
+    public double? AverageHeartRate { get; init; }
+
+    [JsonPropertyName("total_elevation_gain")]
+    public double? ElevationGainMeters { get; init; }
+}
 
 /// <summary>Wandelt Strava-DTOs in Domain-Objekte um.</summary>
 public static class StravaMapper
@@ -35,7 +45,12 @@ public static class StravaMapper
             ElapsedTime: TimeSpan.FromSeconds(dto.ElapsedTimeSeconds),
             MovingTime: TimeSpan.FromSeconds(dto.MovingTimeSeconds),
             DistanceMeters: dto.DistanceMeters,
-            Url: $"https://www.strava.com/activities/{id}");
+            Url: $"https://www.strava.com/activities/{id}")
+        {
+            Description = string.IsNullOrWhiteSpace(dto.Description) ? null : dto.Description,
+            AverageHeartRate = dto.AverageHeartRate,
+            ElevationGainMeters = dto.ElevationGainMeters,
+        };
     }
 
     /// <summary>Strava liefert z. B. "(GMT+01:00) Europe/Vienna" → "Europe/Vienna".</summary>
@@ -106,6 +121,44 @@ public sealed class StravaActivityProvider(HttpClient http, IAccessTokenSource t
         }
 
         return Result.Success<IReadOnlyList<SportActivity>>(result);
+    }
+
+    /// <summary>
+    /// Details einer Aktivität (GET /activities/{id}): nur hier steht die Beschreibung, in die Hevy Übungen und Sätze schreibt.
+    /// Kostet je Aktivität eine Anfrage, daher nur für neue Krafttrainings.
+    /// </summary>
+    public async Task<Result<SportActivity>> GetActivityAsync(string id, CancellationToken cancellationToken = default)
+    {
+        if (!long.TryParse(id, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _))
+        {
+            return Result.Failure<SportActivity>(Errors.ProviderFailure("Strava", "ungültige Aktivitäts-ID"));
+        }
+
+        var token = await tokens.GetAccessTokenAsync(cancellationToken).ConfigureAwait(false);
+        if (token.IsFailure)
+        {
+            return Result.Failure<SportActivity>(token.Error);
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"activities/{id}?include_all_efforts=false");
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token.Value);
+        try
+        {
+            using var response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return Result.Failure<SportActivity>(Errors.ProviderFailure("Strava", $"HTTP {(int)response.StatusCode}"));
+            }
+
+            var dto = await response.Content.ReadFromJsonAsync<StravaActivityDto>(cancellationToken).ConfigureAwait(false);
+            return dto is null
+                ? Result.Failure<SportActivity>(Errors.ProviderFailure("Strava", "leere Antwort"))
+                : Result.Success(StravaMapper.ToDomain(dto));
+        }
+        catch (HttpRequestException ex)
+        {
+            return Result.Failure<SportActivity>(Errors.ProviderFailure("Strava", $"nicht erreichbar ({ex.HttpRequestError})"));
+        }
     }
 }
 

@@ -171,7 +171,8 @@ public sealed class DependencyInjectionTests
 
         var calendarProviders = provider.GetServices<ICalendarProvider>().ToList();
         calendarProviders.Select(p => p.Kind).Should().BeEquivalentTo([ProviderKind.Microsoft, ProviderKind.Google, ProviderKind.Ics]);
-        provider.GetRequiredService<IActivityProvider>().Should().BeOfType<LifeDashboard.Infrastructure.Strava.StravaActivityProvider>();
+        provider.GetRequiredService<IActivityProvider>().Should().BeOfType<LifeDashboard.Infrastructure.Strava.CachedActivityProvider>();
+        provider.GetRequiredService<LifeDashboard.Infrastructure.Strava.StravaCredentialStore>().Should().NotBeNull();
 
         // Ohne verbundene Konten: keine Kalender, kein Fehler, und ein Sync läuft sauber durch.
         foreach (var p in calendarProviders)

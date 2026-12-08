@@ -53,11 +53,40 @@ public sealed class DemoActivityProvider(IClock clock) : IActivityProvider
     public Task<Result<IReadOnlyList<SportActivity>>> GetActivitiesAsync(DateTimeOffset afterUtc, CancellationToken cancellationToken = default)
     {
         var now = clock.UtcNow;
-        IReadOnlyList<SportActivity> list =
-        [
-            new("1001", ProviderKind.Strava, "Morgenlauf", "Run", now.AddDays(-1).AddHours(-3), "Europe/Vienna", TimeSpan.FromMinutes(46), TimeSpan.FromMinutes(44), 8400, "https://www.strava.com/activities/1001"),
-            new("1002", ProviderKind.Strava, "Feierabendrunde", "Ride", now.AddDays(-3), "Europe/Vienna", TimeSpan.FromMinutes(95), TimeSpan.FromMinutes(88), 41200, "https://www.strava.com/activities/1002"),
-        ];
-        return Task.FromResult(Result.Success<IReadOnlyList<SportActivity>>(list.Where(a => a.StartUtc >= afterUtc).ToList()));
+        var list = new List<SportActivity>
+        {
+            new("1001", ProviderKind.Strava, "Morgenlauf", "Run", now.AddDays(-1).AddHours(-3), "Europe/Vienna", TimeSpan.FromMinutes(46), TimeSpan.FromMinutes(44), 8400, "https://www.strava.com/activities/1001")
+            {
+                AverageHeartRate = 152,
+                ElevationGainMeters = 64,
+            },
+            new("1002", ProviderKind.Strava, "Feierabendrunde", "Ride", now.AddDays(-3), "Europe/Vienna", TimeSpan.FromMinutes(95), TimeSpan.FromMinutes(88), 41200, "https://www.strava.com/activities/1002")
+            {
+                ElevationGainMeters = 380,
+            },
+        };
+
+        // Fünf Wochen Krafttraining aus Hevy (Push/Pull im Wechsel, Gewichte steigen leicht) plus ein Lauf pro Woche.
+        for (var week = 0; week < 5; week++)
+        {
+            var push = week % 2 == 0;
+            var kg = 70 + ((4 - week) * 2.5);
+            var start = now.AddDays(-2 - (7 * week)).AddHours(-1);
+            list.Add(new SportActivity($"20{week}", ProviderKind.Strava, push ? "Push Day" : "Pull Day", "WeightTraining", start, "Europe/Vienna",
+                TimeSpan.FromMinutes(62), TimeSpan.FromMinutes(58), 0, $"https://www.strava.com/activities/20{week}")
+            {
+                Description = push
+                    ? $"Bench Press (Barbell)\nSet 1: 40 kg x 12 [Warm-up]\nW: 50 kg x 8\nSet 2: {kg:0.#} kg x 8\nSet 3: {kg:0.#} kg x 7\n\nOverhead Press (Barbell)\nSet 1: 40 kg x 8\nSet 2: 40 kg x 8\n\nDips\nSet 1: 12 reps\nSet 2: 10 reps\n\nLogged with Hevy"
+                    : $"Deadlift (Barbell)\nSet 1: {kg + 40:0.#} kg x 5\nSet 2: {kg + 40:0.#} kg x 5\n\nPull Up\nSet 1: 10 reps\nSet 2: 8 reps\n\nPlank\nSet 1: 1min 30s\n\nLogged with Hevy",
+                AverageHeartRate = 118,
+            });
+            if (week > 0)
+            {
+                list.Add(new SportActivity($"30{week}", ProviderKind.Strava, "Lauf", "Run", now.AddDays(-4 - (7 * week)), "Europe/Vienna",
+                    TimeSpan.FromMinutes(52), TimeSpan.FromMinutes(50), 9200 + (week * 300), $"https://www.strava.com/activities/30{week}"));
+            }
+        }
+
+        return Task.FromResult(Result.Success<IReadOnlyList<SportActivity>>(list.Where(a => a.StartUtc >= afterUtc).OrderByDescending(a => a.StartUtc).ToList()));
     }
 }

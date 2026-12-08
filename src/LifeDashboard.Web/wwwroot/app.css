@@ -271,6 +271,23 @@ h1:focus { outline: none; }
 }
 .label { display: block; font-weight: 600; margin: 14px 0 6px; }
 
+/* Sport: Wochenziel, Ausdauer-Tabelle, Volumen-Balken, Übungen */
+.section-title { font-size: 15px; font-weight: 600; margin: 18px 0 8px; }
+.goal { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.goal-count { font-size: 26px; }
+.progress { height: 10px; border-radius: 5px; background: var(--tile-border); overflow: hidden; margin: 8px 0; }
+.progress span { display: block; height: 100%; background: var(--primary); border-radius: 5px; }
+.sport-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-variant-numeric: tabular-nums; }
+.sport-table th, .sport-table td { padding: 5px 0 5px 8px; text-align: right; white-space: nowrap; }
+.sport-table th:first-child, .sport-table td:first-child { text-align: left; padding-left: 0; }
+.sport-table thead th { font-size: 12px; font-weight: 500; color: var(--muted); }
+.bars { display: flex; align-items: flex-end; gap: 6px; height: 110px; margin: 6px 0 4px; }
+.bar { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+.bar-fill { width: 100%; max-width: 28px; background: var(--primary); border-radius: 4px 4px 0 0; }
+.bar-label { font-size: 9px; color: var(--muted); white-space: nowrap; overflow: hidden; max-width: 100%; }
+.exercises { overflow-wrap: anywhere; list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 14px; }
+.description { white-space: pre-wrap; font-family: inherit; font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+
 /* Quellen-Auswahl im Digest: Chips zum Antippen */
 .source-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .source-chip { position: relative; cursor: pointer; }

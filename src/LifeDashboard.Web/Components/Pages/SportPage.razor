@@ -1,5 +1,7 @@
 @page "/sport"
+@using LifeDashboard.Core.Sport
 @inject IActivityProvider Activities
+@inject SyncCoordinator Sync
 @inject IClock Clock
 
 <PageTitle>Sport · Life Dashboard</PageTitle>
@@ -8,24 +10,155 @@
     <h1 class="page-title">Sport</h1>
     <p class="muted">@summary</p>
 
-    @if (items is { Count: 0 })
+    @if (week is not null)
+    {
+        <Tile Title="Diese Woche">
+            <div class="goal">
+                <strong class="goal-count">@week.Sessions / @week.Goal</strong>
+                <span class="muted">Einheiten · Ziel @(week.GoalMet ? "erreicht ✓" : $"noch {week.Goal - week.Sessions}")</span>
+            </div>
+            <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="@week.Goal" aria-valuenow="@week.Sessions">
+                <span style="width: @(Math.Min(100, week.Sessions * 100 / week.Goal))%"></span>
+            </div>
+            <p class="muted small">
+                @(week.StreakWeeks > 0 ? $"Serie: {week.StreakWeeks} {(week.StreakWeeks == 1 ? "Woche" : "Wochen")} in Folge mit erreichtem Ziel." : "Noch keine Serie – Ziel diese Woche erreichen.")
+                Wochenziel unter <a href="einstellungen">Einstellungen</a>.
+            </p>
+        </Tile>
+    }
+
+    @if (all.Count > 0)
+    {
+        <Tile Title="Ausdauer">
+            <select class="input" aria-label="Zeitraum" @bind="periodIndex">
+                @for (var i = 0; i < Periods.Length; i++)
+                {
+                    <option value="@i">@Periods[i].Label</option>
+                }
+            </select>
+            @{ var endurance = SportAnalysis.Endurance(all, Clock.UtcNow.AddDays(-Periods[periodIndex].Days)); }
+            @if (endurance.Count == 0)
+            {
+                <p class="muted">Keine Ausdauer-Einheiten in diesem Zeitraum.</p>
+            }
+            else
+            {
+                <table class="sport-table">
+                    <thead><tr><th>Sport</th><th>Anz.</th><th>km</th><th>Zeit</th><th>Ø</th></tr></thead>
+                    <tbody>
+                        @foreach (var e in endurance)
+                        {
+                            <tr>
+                                <th>@e.Label</th>
+                                <td>@e.Count</td>
+                                <td>@e.DistanceKm.ToString("0.0", De)</td>
+                                <td>@Hours(e.MovingTime)</td>
+                                <td>@(e.Pace is { } p ? $"{(int)p.TotalMinutes}:{p.Seconds:00} /km" : e.SpeedKmh is { } s ? $"{s.ToString("0.0", De)} km/h" : "–")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (endurance.Sum(e => e.ElevationMeters) > 0)
+                {
+                    <p class="muted small">@endurance.Sum(e => e.ElevationMeters).ToString("#,0", De) Höhenmeter</p>
+                }
+            }
+        </Tile>
+
+        <Tile Title="Krafttraining">
+            @if (volume.All(v => v.Sessions == 0))
+            {
+                <p class="muted">Keine Krafttrainings in den letzten 8 Wochen.</p>
+            }
+            else
+            {
+                <p class="muted small">Volumen (kg × Wiederholungen, ohne Aufwärmsätze) je Woche</p>
+                <div class="bars">
+                    @foreach (var v in volume)
+                    {
+                        <div class="bar" title="@($"Woche ab {v.WeekStart:dd.MM.}: {v.Sessions} Einheiten, {v.WorkingSets} Sätze, {v.VolumeKg.ToString("#,0", De)} kg")">
+                            <span class="bar-fill" style="height: @(maxVolume > 0 ? Math.Max(2, (int)(v.VolumeKg * 100 / maxVolume)) : 2)%"></span>
+                            <span class="bar-label">@v.WeekStart.ToString("dd.MM.", De)</span>
+                        </div>
+                    }
+                </div>
+                <p class="muted small">Diese Woche: @volume[^1].Sessions Einheiten · @volume[^1].WorkingSets Sätze · @volume[^1].VolumeKg.ToString("#,0", De) kg</p>
+            }
+
+            @if (records.Count > 0)
+            {
+                <strong class="block">Bestwerte</strong>
+                <ul class="list">
+                    @foreach (var r in records.Take(showAllRecords ? records.Count : 8))
+                    {
+                        <li class="row-action">
+                            <span>
+                                <strong class="block">@r.Exercise</strong>
+                                <span class="muted small">@r.WeightKg.ToString("0.#", De) kg × @r.Reps · ≈ @r.EstimatedOneRepMax.ToString("0.#", De) kg 1RM · @r.AchievedUtc.ToLocalTime().ToString("dd.MM.yy", De)</span>
+                            </span>
+                            @if (Clock.UtcNow - r.AchievedUtc < TimeSpan.FromDays(7))
+                            {
+                                <span class="badge">neu</span>
+                            }
+                        </li>
+                    }
+                </ul>
+                @if (records.Count > 8 && !showAllRecords)
+                {
+                    <button class="btn btn-secondary" @onclick="() => showAllRecords = true">Alle @records.Count Übungen</button>
+                }
+            }
+        </Tile>
+    }
+
+    <h2 class="section-title">Letzte 30 Tage</h2>
+    @if (recent is { Count: 0 })
     {
         <p class="muted">Keine Aktivitäten.</p>
     }
     <div class="stack">
-        @foreach (var a in items ?? [])
+        @foreach (var a in recent ?? [])
         {
+            var workout = a.IsStrength ? HevyDescriptionParser.Parse(a.Description) : null;
             <Tile>
-                <strong class="block">@a.Title</strong>
-                <span class="muted block">@a.Details</span>
-                <span class="muted small">@a.When</span>
+                <strong class="block">@SportAnalysis.Label(a.SportType): @a.Name</strong>
+                <span class="muted block">@Details(a, workout)</span>
+                <span class="muted small">@a.StartUtc.ToLocalTime().ToString("ddd dd.MM. HH:mm", De)</span>
+                @if (workout is not null)
+                {
+                    <ul class="exercises">
+                        @foreach (var e in workout.Exercises)
+                        {
+                            <li><span>@e.Name</span> <span class="muted">@ExerciseSummary(e)</span></li>
+                        }
+                    </ul>
+                }
+                else if (a.IsStrength && !string.IsNullOrWhiteSpace(a.Description))
+                {
+                    <pre class="description">@a.Description</pre>
+                }
+                else if (a.IsStrength)
+                {
+                    <p class="muted small">Keine Sätze in der Beschreibung (in Hevy beim Teilen mit Strava die Beschreibung einschalten).</p>
+                }
             </Tile>
         }
     </div>
 </div>
 
 @code {
-    private List<ActivityItem>? items;
+    private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
+
+    private static readonly (string Label, int Days)[] Periods = [("Letzte 7 Tage", 7), ("Letzte 4 Wochen", 28), ("Letzte 12 Monate", 365)];
+
+    private IReadOnlyList<SportActivity> all = [];
+    private List<SportActivity>? recent;
+    private WeekProgress? week;
+    private IReadOnlyList<WeeklyVolume> volume = [];
+    private IReadOnlyList<PersonalRecord> records = [];
+    private double maxVolume;
+    private int periodIndex = 1;
+    private bool showAllRecords;
     private string summary = "Lädt …";
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -35,18 +168,78 @@
             return;
         }
 
-        var result = await Activities.GetActivitiesAsync(Clock.UtcNow.AddDays(-30));
+        var now = Clock.UtcNow;
+        var result = await Activities.GetActivitiesAsync(now.AddDays(-365));
         if (result.IsFailure)
         {
-            items = [];
+            recent = [];
             summary = result.Error.Message;
-        }
-        else
-        {
-            items = result.Value.OrderByDescending(a => a.StartUtc).Select(ActivityItem.From).ToList();
-            summary = $"{result.Value.Count} Aktivitäten · {result.Value.Sum(a => a.DistanceMeters) / 1000d:0.0} km in 30 Tagen";
+            StateHasChanged();
+            return;
         }
 
+        all = result.Value;
+        var goal = (await Sync.GetUserSettingsAsync()).SportWeeklyGoal;
+        week = SportAnalysis.Week(all, now, Clock.LocalTimeZone, goal);
+        volume = SportAnalysis.StrengthVolume(all, now, Clock.LocalTimeZone);
+        maxVolume = volume.Count > 0 ? volume.Max(v => v.VolumeKg) : 0;
+        records = SportAnalysis.PersonalRecords(all);
+        recent = all.Where(a => a.StartUtc >= now.AddDays(-30)).OrderByDescending(a => a.StartUtc).ToList();
+        summary = all.Count == 0
+            ? "Noch keine Aktivitäten. Strava unter Einstellungen verbinden."
+            : $"{recent.Count} Aktivitäten · {recent.Sum(a => a.DistanceMeters) / 1000d:0.0} km in 30 Tagen";
         StateHasChanged();
+    }
+
+    private static string Hours(TimeSpan t) => $"{(int)t.TotalHours}:{t.Minutes:00} h";
+
+    private static string Details(SportActivity a, StrengthWorkout? workout)
+    {
+        var parts = new List<string>();
+        if (a.DistanceMeters > 0)
+        {
+            parts.Add($"{(a.DistanceMeters / 1000d).ToString("0.0", De)} km");
+        }
+
+        parts.Add(Hours(a.MovingTime));
+        if (workout is not null)
+        {
+            parts.Add($"{workout.WorkingSets} Sätze");
+            if (workout.VolumeKg > 0)
+            {
+                parts.Add($"{workout.VolumeKg.ToString("#,0", De)} kg Volumen");
+            }
+        }
+
+        if (a.AverageHeartRate is { } hr)
+        {
+            parts.Add($"Ø {hr:0} bpm");
+        }
+
+        if (a.ElevationGainMeters is > 0 and var up)
+        {
+            parts.Add($"{up:0} Hm");
+        }
+
+        return string.Join(" · ", parts);
+    }
+
+    private static string ExerciseSummary(ExerciseLog e)
+    {
+        var best = e.BestSet;
+        var sets = $"{e.WorkingSets} {(e.WorkingSets == 1 ? "Satz" : "Sätze")}";
+        if (best is { WeightKg: { } kg, Reps: { } reps })
+        {
+            return $"{sets} · bester {kg.ToString("0.#", De)} kg × {reps}";
+        }
+
+        var reps2 = e.Sets.Where(s => !s.IsWarmup).Sum(s => s.Reps ?? 0);
+        if (reps2 > 0)
+        {
+            return $"{sets} · {reps2} Wdh.";
+        }
+
+        var time = TimeSpan.FromTicks(e.Sets.Sum(s => s.Duration?.Ticks ?? 0));
+        return time > TimeSpan.Zero ? $"{sets} · {(int)time.TotalMinutes}:{time.Seconds:00} min" : sets;
     }
 }

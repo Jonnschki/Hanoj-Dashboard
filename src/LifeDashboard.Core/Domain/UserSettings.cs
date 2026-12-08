@@ -93,6 +93,9 @@ public sealed record UserSettings
             : Result<IReadOnlyList<TimeOnly>>.Success(distinct);
     }
 
+    /// <summary>Wochenziel: so viele Sporteinheiten pro Woche (1–14). Grundlage für die Serie.</summary>
+    public int SportWeeklyGoal { get; init; } = 3;
+
     /// <summary>Eigene Watchlist. Leer = Watchlist aus appsettings.json verwenden.</summary>
     public IReadOnlyList<string> Watchlist { get; init; } = [];
 

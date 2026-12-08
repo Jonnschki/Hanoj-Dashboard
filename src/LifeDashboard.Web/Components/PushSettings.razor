@@ -172,6 +172,12 @@
 
     public async ValueTask DisposeAsync()
     {
+        // Beim Vorab-Rendern (statisch, ohne Browserverbindung) wurde nie verbunden: dann kein JS-Aufruf möglich.
+        if (self is null)
+        {
+            return;
+        }
+
         try
         {
             await JS.InvokeVoidAsync("ldPwa.detach");

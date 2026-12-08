@@ -9,7 +9,7 @@
 | 2b | **Microsoft-Auth + Outlook** lesen/schreiben: MSAL (System-Browser, Token-Cache in SecureStorage), Graph per REST, Marker als Extended Property | ✅ Code + Tests; echter Login wartet auf deine App-Registrierung |
 | 3 | **Google-Auth + Google Calendar** lesen/schreiben (OAuth Code + PKCE über 127.0.0.1, `extendedProperties.private`) | ✅ Code + Tests; echter Login wartet auf deine App-Registrierung |
 | 4 | **Sync-Engine produktiv**: Graph/Google-Writer mit Marker ✅; offen: Bestätigungsdialog für Löschungen direkt aus dem Report, Einzelabfrage vor Löschung | 🟡 |
-| 5 | **Strava-Import → Kalender**: OAuth, Paging, Token-Refresh, Rate-Limit-Handling | ✅ Code + Tests; echter Login wartet auf deine App-Registrierung |
+| 5 | **Strava-Import → Kalender**: OAuth, Paging, Token-Refresh, Rate-Limit-Handling. Web: Zugangsdaten in den Einstellungen, lokaler Speicher, Hevy-Sätze, Auswertungen (Wochenziel, Serie, Ausdauer, Kraft) | ✅ Code + Tests; echter Login wartet auf deine App-Registrierung |
 | 6 | **Export**: Termine (Excel/CSV), Sport (12 Monate), Sync-Protokoll | ✅ erledigt |
 | 7 | **Daily Digest**: Windows-Benachrichtigung zur eingestellten Uhrzeit (solange die App läuft bzw. beim ersten Start danach), mit Schlagzeilen. Web: Push zu mehreren Uhrzeiten, Quellen und Themen wählbar | ✅ Windows · Web (iPhone per Push) |
 | 8 | **Windows-Release**: eigenständiges Paket, Installations-/Deinstallationsskript, Startmenü | ✅ erledigt |

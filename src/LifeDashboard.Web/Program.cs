@@ -69,6 +69,9 @@ builder.Services.AddSingleton<DigestService>();
 builder.Services.AddSingleton<DigestPushService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<DigestPushService>());
 
+// Strava: Zugangsdaten aus den Einstellungen übernehmen, Aktivitäten alle 30 Minuten abgleichen.
+builder.Services.AddHostedService<StravaSyncService>();
+
 // Login: ein Benutzer, Passwort-Hash aus der Konfiguration, Cookie.
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<LoginThrottle>();
