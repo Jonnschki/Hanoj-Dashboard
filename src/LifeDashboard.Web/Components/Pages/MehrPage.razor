@@ -1,0 +1,32 @@
+@page "/mehr"
+@inject LifeDashboard.Web.Accounts.SportAccess SportAccess
+@inject LifeDashboard.Web.Users.CurrentUser User
+
+<PageTitle>Mehr · Life Dashboard</PageTitle>
+
+<div class="page narrow">
+    <h1 class="page-title">Mehr</h1>
+    <Tile>
+        <nav class="more-list" aria-label="Weitere Seiten">
+            @foreach (var item in Navigation.Visible(sportUnlocked).Where(i => !i.OnPhone))
+            {
+                <a class="more-link" href="@item.Href"><span class="icon" style="--icon: url('icons/@(item.Icon).svg')"></span>@item.Title<span class="more-chevron">›</span></a>
+            }
+            @if (User.Account?.Role == LifeDashboard.Web.Users.AccountRole.Admin)
+            {
+                <a class="more-link" href="admin/benutzer"><span class="icon" style="--icon: url('icons/users.svg')"></span>Benutzer<span class="more-chevron">›</span></a>
+            }
+            <a class="more-link" href="einstellungen"><span class="icon" style="--icon: url('icons/settings.svg')"></span>Einstellungen<span class="more-chevron">›</span></a>
+        </nav>
+    </Tile>
+    <form method="post" action="abmelden">
+        <AntiforgeryToken />
+        <button type="submit" class="btn btn-secondary">Abmelden</button>
+    </form>
+</div>
+
+@code {
+    private bool sportUnlocked;
+
+    protected override async Task OnInitializedAsync() => sportUnlocked = await SportAccess.IsUnlockedAsync();
+}
