@@ -274,6 +274,22 @@ Datenbank des Kontos (Tabellen `Holding` und `BankTransaction`, Migration 4) und
 - **Limits:** Monatslimit je Kategorie mit Fortschrittsbalken (rot bei Überschreitung).
 - Code: `LifeDashboard.Core/Finance` (CSV, Kategorien, Monat, Depot), `SqliteFinanceStore`, `FinanzenPage.razor`.
 
+## Assistent („Frag das Dashboard“) – vorbereitet, noch nicht eingebunden
+Geplant: Fragen wie „Was steht morgen an?“ oder „Wie viel habe ich im November für Lebensmittel ausgegeben?“ beantwortet
+ein Sprachmodell aus den eigenen Dashboard-Daten. Bisher gibt es nur den Zugang, **keine Seite und keinen Aufruf**:
+- Anbieter: [cortecs](https://docs.cortecs.ai) (OpenAI-kompatible API). Jede Anfrage schickt `eu_native: true` mit, also
+  nur Anbieter mit Sitz und Regulierung in der EU. Zusätzlich im cortecs-Projekt unter *Project Settings → Inference*
+  EU-Routing fest einstellen.
+- Standardmäßig **aus**: Ohne `ASSISTANT_ENABLED=true`, `CORTECS_API_KEY` und `CORTECS_MODEL` in der `.env` verlässt keine
+  Anfrage den Server (auch nicht der Verbindungstest). Nur HTTPS-Adressen werden akzeptiert.
+- Verbindungstest ohne Tokenverbrauch: `GET /models?eu_native=true` und prüfen, ob das Modell dabei ist.
+- Fehler werden ohne Antworttext des Anbieters gemeldet (kein Durchreichen von Details).
+- Code: `LifeDashboard.Core/Assistant` (`IAssistantClient`), `LifeDashboard.Infrastructure/Assistant/CortecsAssistantClient.cs`,
+  Optionen `Assistant:*` (`AssistantOptions`).
+
+Vor dem Einbinden zu klären: welche Daten ins Modell dürfen (Termine, Aufgaben, Sport, Finanzen; je Konto abschaltbar),
+nur Daten des fragenden Kontos, keine Fragen/Antworten im Log, Modell und Prompt je Antwort speichern.
+
 ## E-Mail-Bot
 Der Bot läuft auf dem eigenen Server (Vorlagen, Zeitplan, Bestätigung, Protokoll). Nur die Zustellung geht über ein
 **eigenes Postfach nur für den Bot**, getrennt von den eigenen Adressen. Direkt vom Server zu senden geht nicht:
