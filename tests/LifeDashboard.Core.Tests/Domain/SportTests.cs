@@ -173,4 +173,66 @@ public sealed class SportAnalysisTests
         SportAnalysis.DigestLine(list, Now, Vienna, goal: 2).Should().Be("Sport: 1/2 diese Woche · Serie 1 Wo. · zuletzt Krafttraining (800 kg) gestern");
         SportAnalysis.DigestLine([], Now, Vienna, goal: 2).Should().BeNull();
     }
+
+    [Fact]
+    public void Km_and_time_goals_count_only_this_week()
+    {
+        var list = new[]
+        {
+            Act("r1", "Run", Now.AddDays(-1), 10000, 50),
+            Act("b1", "Ride", Now.AddHours(-3), 25000, 70),
+            Act("old", "Run", Now.AddDays(-7), 30000, 150),
+        };
+
+        var targets = SportAnalysis.Targets(list, Now, Vienna, kmGoal: 50, minutesGoal: 240);
+
+        targets.DistanceKm.Should().Be(35);
+        targets.KmPercent.Should().Be(70);
+        targets.MovingTime.Should().Be(TimeSpan.FromMinutes(120));
+        targets.MinutesPercent.Should().Be(50);
+        SportAnalysis.Targets(list, Now, Vienna, 0, 0).HasKmGoal.Should().BeFalse();
+        SportAnalysis.DigestLine(list, Now, Vienna, goal: 3, kmGoal: 50, minutesGoal: 240)
+            .Should().StartWith("Sport: 2/3 diese Woche · 35/50 km · 120/240 min");
+    }
+
+    [Fact]
+    public void Distance_per_week_and_best_streak()
+    {
+        var list = new List<SportActivity>
+        {
+            Act("w0", "Run", Now.AddHours(-1), 5000, 30),
+            Act("w2", "Ride", Now.AddDays(-14), 40000, 90),
+        };
+        for (var w = 5; w <= 8; w++)
+        {
+            list.Add(Act($"s{w}", "Run", Now.AddDays(-7 * w), 8000, 45)); // 4 Wochen in Folge, länger her
+        }
+
+        var weeks = SportAnalysis.Distance(list, Now, Vienna, weeks: 4);
+
+        weeks.Select(w => w.DistanceKm).Should().Equal(0, 40, 0, 5);
+        weeks[^1].WeekStart.Should().Be(new DateOnly(2026, 12, 7));
+        SportAnalysis.BestStreakWeeks(list, Vienna, goal: 1).Should().Be(4);
+        SportAnalysis.Week(list, Now, Vienna, goal: 1).StreakWeeks.Should().Be(1, "aktuelle Serie ist kürzer als die beste");
+    }
+
+    [Fact]
+    public void Exercise_history_tracks_the_best_set_per_session()
+    {
+        var list = new[]
+        {
+            Act("k1", "WeightTraining", Now.AddDays(-21), description: "Bench Press\nSet 1: 80 kg x 8\n\nSquat\nSet 1: 100 kg x 5"),
+            Act("k2", "WeightTraining", Now.AddDays(-14), description: "bench press\nSet 1: 82,5 kg x 8"),
+            Act("k3", "WeightTraining", Now.AddDays(-7), description: "Bench Press\nW: 60 kg x 10\nSet 1: 85 kg x 6"),
+            Act("r1", "Run", Now.AddDays(-3), 5000),
+        };
+
+        SportAnalysis.ExerciseNames(list).Should().Equal("Bench Press", "Squat");
+        var history = SportAnalysis.ExerciseHistory(list, "Bench Press");
+
+        history.Select(p => p.WeightKg).Should().Equal(80, 82.5, 85);
+        history[0].EstimatedOneRepMax.Should().Be(101.3); // Epley: 80 × (1 + 8/30)
+        history[^1].Reps.Should().Be(6);
+        history.Select(p => p.StartUtc).Should().BeInAscendingOrder();
+    }
 }

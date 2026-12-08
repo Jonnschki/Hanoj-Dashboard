@@ -220,7 +220,11 @@ Nach dem Ändern der `.env`: `docker compose up -d app`.
   Erkennt der Parser nichts, zeigt die Sport-Seite den Originaltext.
 - Sport-Seite: Wochenziel und Serie (Ziel unter Einstellungen), Ausdauer je Sportart (7 Tage / 4 Wochen / 12 Monate,
   Pace bzw. km/h, Höhenmeter), Krafttraining (Volumen je Woche, Bestwerte mit geschätztem 1RM nach Epley).
-- Digest: Zeile „Sport: 2/3 diese Woche · Serie 4 Wo. · zuletzt …“.
+- **Ziele:** neben den Einheiten pro Woche optional ein Kilometer- und ein Zeitziel (*Einstellungen → Strava & Sport*),
+  je mit Fortschrittsbalken; dazu die beste Serie bisher.
+- **Verlauf:** Kilometer je Woche der letzten 12 Wochen; **Fortschritt je Übung** als Linie des geschätzten 1RM
+  (bester Satz je Einheit, Übung wählbar, häufigste zuerst) mit Veränderung seit der ersten Einheit.
+- Digest: Zeile „Sport: 2/3 diese Woche · 35/50 km · Serie 4 Wo. · zuletzt …“ (km/Zeit nur mit Ziel).
 - Trennen des Strava-Kontos löscht die gespeicherten Aktivitäten.
 
 ## Aufgaben

@@ -110,7 +110,7 @@ public sealed class DigestService(SyncCoordinator sync, DailyDigestBuilder build
         try
         {
             var sport = await activities.GetActivitiesAsync(clock.UtcNow.AddDays(-365), ct);
-            sportLine = sport.IsSuccess ? SportAnalysis.DigestLine(sport.Value, clock.UtcNow, clock.LocalTimeZone, settings.SportWeeklyGoal) : null;
+            sportLine = sport.IsSuccess ? SportAnalysis.DigestLine(sport.Value, clock.UtcNow, clock.LocalTimeZone, settings.SportWeeklyGoal, settings.SportWeeklyKmGoal, settings.SportWeeklyMinutesGoal) : null;
         }
         catch (HttpRequestException ex)
         {
