@@ -31,6 +31,12 @@ services:
       Strava__ClientId: ${STRAVA_CLIENT_ID:-}
       Strava__ClientSecret: ${STRAVA_CLIENT_SECRET:-}
       MarketData__ApiKey: ${FINNHUB_API_KEY:-}
+      # E-Mail-Bot (eigenes Bot-Postfach, SMTP)
+      Mail__Host: ${MAIL_HOST:-}
+      Mail__Port: ${MAIL_PORT:-587}
+      Mail__UserName: ${MAIL_USER:-}
+      Mail__Password: ${MAIL_PASSWORD:-}
+      Mail__FromName: ${MAIL_FROM_NAME:-Life Dashboard}
     volumes:
       - app-data:/data
     # Nur lokal auf dem Rechner selbst erreichbar (zum Testen ohne Proxy); von außen nur über den Proxy.

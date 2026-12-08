@@ -11,7 +11,7 @@ using MimeKit;
 namespace LifeDashboard.Web.Mail;
 
 /// <summary>Stand des E-Mail-Bots für die Einstellungen.</summary>
-/// <param name="Smtp">Bot-Postfach (ohne Passwort anzeigen!) oder null.</param>
+/// <param name="Smtp">Bot-Postfach aus der .env (Passwort nie anzeigen!) oder null.</param>
 /// <param name="Recipient">Empfänger oder null.</param>
 public sealed record MailStatus(SmtpSettings? Smtp, MailRecipient? Recipient)
 {
@@ -24,15 +24,18 @@ public sealed record MailStatus(SmtpSettings? Smtp, MailRecipient? Recipient)
 /// Erst nach bestätigter Empfängeradresse gehen Nachrichten raus (außer der Bestätigungsmail selbst).
 /// Logs enthalten nie Adressen oder Inhalte.
 /// </summary>
-public sealed class MailService(MailStore store, IMailTransport transport, IClock clock, IOptions<WebOptions> options, ILogger<MailService> logger)
+public sealed class MailService(MailStore store, IMailTransport transport, IClock clock, IOptions<WebOptions> options, IOptions<MailOptions> mailOptions, ILogger<MailService> logger)
 {
+    /// <summary>Bot-Postfach aus der Server-Konfiguration (.env) oder null.</summary>
+    public SmtpSettings? Smtp => mailOptions.Value.ToSettings();
+
     public async Task<MailStatus> GetStatusAsync()
-        => new(await store.GetSmtpAsync().ConfigureAwait(false), await store.GetRecipientAsync().ConfigureAwait(false));
+        => new(Smtp, await store.GetRecipientAsync().ConfigureAwait(false));
 
     /// <summary>Schickt den Bestätigungslink an die (neue) Adresse.</summary>
     public async Task<Result> SendConfirmationAsync(string? address, Uri requestBase, CancellationToken ct = default)
     {
-        if (await store.GetSmtpAsync().ConfigureAwait(false) is not { } smtp)
+        if (Smtp is not { } smtp)
         {
             return NotConfigured();
         }
@@ -112,7 +115,7 @@ public sealed class MailService(MailStore store, IMailTransport transport, ICloc
         }
     }
 
-    private static Result NotConfigured() => Failure("Zuerst das Bot-Postfach unter „E-Mail-Bot“ speichern.");
+    private static Result NotConfigured() => Failure("Der E-Mail-Bot ist am Server noch nicht eingerichtet (MAIL_HOST, MAIL_USER, MAIL_PASSWORD in der .env).");
 
     private static Result NotReady(MailStatus status) => status.Smtp is null
         ? NotConfigured()

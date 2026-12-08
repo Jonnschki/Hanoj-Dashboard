@@ -65,6 +65,13 @@ STRAVA_CLIENT_ID=
 STRAVA_CLIENT_SECRET=
 FINNHUB_API_KEY=
 
+# E-Mail-Bot: eigenes Postfach nur für den Bot (docs/WEB.md, "E-Mail-Bot")
+MAIL_HOST=smtp.gmail.com
+MAIL_PORT=587
+MAIL_USER=
+MAIL_PASSWORD=
+MAIL_FROM_NAME=Life Dashboard
+
 # Datensicherung (idealerweise auf einer zweiten Platte)
 BACKUP_DIR=/srv/dashboard-backup
 BACKUP_TIME=03:15

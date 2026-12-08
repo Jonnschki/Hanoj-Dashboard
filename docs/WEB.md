@@ -189,19 +189,27 @@ Der Bot läuft auf dem eigenen Server (Vorlagen, Zeitplan, Bestätigung, Protoko
 **eigenes Postfach nur für den Bot**, getrennt von den eigenen Adressen. Direkt vom Server zu senden geht nicht:
 Heim-Internetanschlüsse (dynamische IP) stehen auf Sperrlisten wie Spamhaus PBL, Gmail/Outlook/GMX lehnen solche Mails ab.
 
-Einrichten (kostenlos, mit einem neuen Gmail-Konto):
+Das Bot-Postfach wird **einmal am Server** eingerichtet und gilt für alle Empfänger. Kostenlos mit einem neuen Gmail-Konto:
 1. Neues Google-Konto nur für den Bot anlegen (z. B. `mein-dashboard-bot@gmail.com`).
 2. In diesem Konto *Sicherheit → Bestätigung in zwei Schritten* einschalten.
 3. Unter `myaccount.google.com/apppasswords` ein App-Passwort erstellen (16 Zeichen).
-4. Im Dashboard *Einstellungen → E-Mail-Bot*: `smtp.gmail.com`, Port `587`, Adresse des Bot-Kontos, App-Passwort →
-   „Postfach speichern“.
-5. Eigene Adresse eintragen → „Bestätigungsmail schicken“ → Link in der Mail öffnen (24 Stunden gültig, nur nach Login).
-6. „Testmail schicken“; unter *Digest* „Auch per E-Mail“ einschalten.
+4. Am Server in `/opt/dashboard/.env` eintragen (fehlen die Zeilen in einer älteren `.env`, einfach anhängen):
+   ```
+   MAIL_HOST=smtp.gmail.com
+   MAIL_PORT=587
+   MAIL_USER=mein-dashboard-bot@gmail.com
+   MAIL_PASSWORD=abcd efgh ijkl mnop
+   MAIL_FROM_NAME=Life Dashboard
+   ```
+   Dann `docker compose up -d` (übernimmt die neuen Werte).
+5. Im Dashboard *Einstellungen → E-Mail-Bot*: eigene Adresse eintragen → „Bestätigungsmail schicken“ → Link öffnen
+   (24 Stunden gültig, nur nach Login) → „Testmail schicken“; unter *Digest* „Auch per E-Mail“ einschalten.
 
 Technik (`src/LifeDashboard.Web/Mail/`):
 - Versand mit MailKit (SMTP, Port 465 TLS, sonst STARTTLS). Jeder andere SMTP-Anbieter geht genauso.
-- Zugangsdaten und Empfänger verschlüsselt in `secrets.dat` (Schlüssel `mail.smtp`, `mail.recipient`), vom
-  Bestätigungslink nur ein SHA-256-Hash. Logs enthalten weder Adressen noch Inhalte.
+- Bot-Postfach aus der Konfiguration (`MailOptions`, Umgebungsvariablen `Mail__*`), nie in der Oberfläche oder in Logs.
+- Empfänger verschlüsselt in `secrets.dat` (Schlüssel `mail.recipient`), vom Bestätigungslink nur ein SHA-256-Hash.
+  Logs enthalten weder Adressen noch Inhalte.
 - Außer der Bestätigungsmail geht nichts raus, solange die Adresse nicht bestätigt ist.
 - Digest per Mail zu denselben Uhrzeiten wie der Push (`DigestPushService`), Vorlagen in `MailTemplates`
   (HTML mit Inline-Styles plus Textfassung, alle Werte HTML-kodiert). Neue Nachrichtenarten: Vorlage in
