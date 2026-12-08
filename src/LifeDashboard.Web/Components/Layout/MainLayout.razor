@@ -4,8 +4,8 @@
 @*
     Navigation wie in der App:
     - Breite Bildschirme (PC): fest angedockte linke Leiste mit allen Seiten inkl. Sport und Einstellungen.
-    - Handy: Tabs unten (max. 5: Dashboard, News, Sync, Kalender, Digest), Einstellungen über das Zahnrad oben,
-      Sport über die Dashboard-Kachel.
+    - Handy: Tabs unten (Dashboard, News, Kalender, Digest, Mehr); alle übrigen Seiten unter „Mehr“.
+      Liste in Navigation.cs: neue Seiten dort eintragen, dann sind sie am PC und am Handy erreichbar.
 *@
 <div class="shell">
     <nav class="sidebar" aria-label="Hauptnavigation">
@@ -13,7 +13,7 @@
             <div class="brand-title">Life Dashboard</div>
             <div class="muted account-email" title="Angemeldet">@User.Account?.Email</div>
         </div>
-        @foreach (var item in Items.Where(i => i.Href != "sport" || sportUnlocked))
+        @foreach (var item in Navigation.Visible(sportUnlocked))
         {
             <NavLink class="side-link" href="@item.Href" Match="@(item.Href == "" ? NavLinkMatch.All : NavLinkMatch.Prefix)">
                 <span class="icon" style="--icon: url('icons/@(item.Icon).svg')"></span>@item.Title
@@ -40,13 +40,17 @@
     </main>
 
     <nav class="tabbar" aria-label="Tabs">
-        @foreach (var item in Items.Where(i => i.OnPhone))
+        @foreach (var item in Navigation.Items.Where(i => i.OnPhone))
         {
             <NavLink class="tab" href="@item.Href" Match="@(item.Href == "" ? NavLinkMatch.All : NavLinkMatch.Prefix)">
                 <span class="icon" style="--icon: url('icons/@(item.Icon).svg')"></span>
                 <span>@item.Title</span>
             </NavLink>
         }
+        <NavLink class="tab" href="mehr">
+            <span class="icon" style="--icon: url('icons/more.svg')"></span>
+            <span>Mehr</span>
+        </NavLink>
     </nav>
 </div>
 
@@ -54,18 +58,4 @@
     private bool sportUnlocked;
 
     protected override async Task OnInitializedAsync() => sportUnlocked = await SportAccess.IsUnlockedAsync();
-
-    private sealed record NavItem(string Title, string Href, string Icon, bool OnPhone);
-
-    private static readonly NavItem[] Items =
-    [
-        new("Dashboard", "", "dashboard", true),
-        new("News", "news", "news", true),
-        new("Sync", "sync", "sync", true),
-        new("Kalender", "kalender", "calendar", true),
-        new("Aufgaben", "aufgaben", "todo", false),
-        new("Sport", "sport", "sport", false),
-        new("Finanzen", "finanzen", "finance", false),
-        new("Digest", "digest", "digest", true),
-    ];
 }

@@ -28,6 +28,7 @@ eigenes Netz, eigene Volumes, eigene `.env`, eigener HTTPS-Proxy auf **Port 8443
 | Export | Dateidialog | Download im Browser |
 | Digest-Benachrichtigung | Windows-Benachrichtigung | Web-Push auf angemeldete Geräte (Einstellungen → Benachrichtigungen) |
 | Sync | auf Knopfdruck | auf Knopfdruck (gleich) |
+| Navigation | Leiste (Windows) bzw. Tabs (iPhone) | PC: linke Leiste mit allen Seiten. Handy: Tabs Dashboard, News, Kalender, Digest und „Mehr“ mit allen übrigen Seiten (eine Liste in `Components/Layout/Navigation.cs`) |
 
 **Nur einer synchronisiert.** App und Web haben getrennte Ledger. Laufen beide, entstehen doppelte Spiegelungen.
 Seit die Web-Version läuft, in der Windows-App **nicht mehr** „Aktualisieren“ drücken.
