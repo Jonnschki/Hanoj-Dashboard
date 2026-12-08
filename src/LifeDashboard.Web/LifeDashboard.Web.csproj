@@ -1,8 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <!--
     Web-Version des Life Dashboards (Blazor, Interactive Server) für den eigenen Server.
-    Nutzt Core und Infrastructure unverändert; die gemeinsamen App-Dienste (Sync, News, Digest) werden aus der
-    MAUI-App verlinkt, damit beide Oberflächen dieselbe Logik haben.
+    Nutzt Core und Infrastructure; Sync-, News- und Digest-Dienste liegen in Services/.
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -13,6 +12,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\LifeDashboard.Infrastructure\LifeDashboard.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- E-Mail-Bot: SMTP-Versand (MIT-Lizenz) -->
+    <PackageReference Include="MailKit" />
   </ItemGroup>
 
   <ItemGroup>

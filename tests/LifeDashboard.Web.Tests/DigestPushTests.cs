@@ -3,6 +3,7 @@ using System.Text.Json;
 using LifeDashboard.Web.Services;
 using LifeDashboard.Core.Abstractions;
 using LifeDashboard.Core.Domain;
+using LifeDashboard.Web.Mail;
 using LifeDashboard.Web.Push;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -44,6 +45,7 @@ public sealed class DigestPushTests : IDisposable
     private static readonly TimeOnly Slot = TimeOnly.FromDateTime(Now.UtcDateTime);
 
     private readonly PushRecorder pushes = new();
+    private readonly RecordingMailTransport mails = new();
     private readonly DashboardFactory factory;
 
     public DigestPushTests()
@@ -61,6 +63,7 @@ public sealed class DigestPushTests : IDisposable
                 services.RemoveAll<INewsProvider>();
                 services.AddSingleton<INewsProvider>(new FakeNews(items));
                 services.AddHttpClient<WebPushSender>().ConfigurePrimaryHttpMessageHandler(() => pushes);
+                services.Replace(ServiceDescriptor.Singleton<IMailTransport>(mails));
             },
         };
     }
@@ -117,6 +120,27 @@ public sealed class DigestPushTests : IDisposable
 
         pushes.Bodies.Should().HaveCount(2);
         Payload(phone, pushes.Bodies[1]).GetProperty("body").GetString().Should().Contain("Ölpreis steigt").And.NotContain("Fed senkt Zinsen");
+    }
+
+    [Fact]
+    public async Task Digest_goes_by_mail_only_to_a_confirmed_address()
+    {
+        var (service, clock, phone) = await ArrangeAsync(s => s with { DigestTimes = [Slot], DigestPushEnabled = false, DigestMailEnabled = true, DigestSources = ["Bloomberg"], DigestHeadlineCount = 1 });
+        using var _ = phone;
+        var store = factory.Services.GetRequiredService<MailStore>();
+        await store.SaveSmtpAsync("smtp.gmail.com", 587, "bot@example.com", "app-passwort", null);
+        var token = (await store.StartConfirmationAsync("ich@example.at")).Value;
+
+        (await service.RunOnceAsync(CancellationToken.None)).Should().BeNull("Adresse noch nicht bestätigt");
+
+        await store.ConfirmAsync(token);
+        (await service.RunOnceAsync(CancellationToken.None)).Should().Be(Slot);
+
+        pushes.Bodies.Should().BeEmpty("Push ist aus");
+        var mail = mails.Sent.Should().ContainSingle().Subject;
+        mail.Subject.Should().Be($"Digest · {Slot:HH:mm}");
+        mail.TextBody.Should().Contain("Fed senkt Zinsen (Bloomberg)");
+        mail.HtmlBody.Should().Contain("Fed senkt Zinsen");
     }
 
     [Fact]

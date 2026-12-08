@@ -184,6 +184,29 @@ Nach dem Ändern der `.env`: `docker compose up -d app`.
 - Digest: Zeile „Sport: 2/3 diese Woche · Serie 4 Wo. · zuletzt …“.
 - Trennen des Strava-Kontos löscht die gespeicherten Aktivitäten.
 
+## E-Mail-Bot
+Der Bot läuft auf dem eigenen Server (Vorlagen, Zeitplan, Bestätigung, Protokoll). Nur die Zustellung geht über ein
+**eigenes Postfach nur für den Bot**, getrennt von den eigenen Adressen. Direkt vom Server zu senden geht nicht:
+Heim-Internetanschlüsse (dynamische IP) stehen auf Sperrlisten wie Spamhaus PBL, Gmail/Outlook/GMX lehnen solche Mails ab.
+
+Einrichten (kostenlos, mit einem neuen Gmail-Konto):
+1. Neues Google-Konto nur für den Bot anlegen (z. B. `mein-dashboard-bot@gmail.com`).
+2. In diesem Konto *Sicherheit → Bestätigung in zwei Schritten* einschalten.
+3. Unter `myaccount.google.com/apppasswords` ein App-Passwort erstellen (16 Zeichen).
+4. Im Dashboard *Einstellungen → E-Mail-Bot*: `smtp.gmail.com`, Port `587`, Adresse des Bot-Kontos, App-Passwort →
+   „Postfach speichern“.
+5. Eigene Adresse eintragen → „Bestätigungsmail schicken“ → Link in der Mail öffnen (24 Stunden gültig, nur nach Login).
+6. „Testmail schicken“; unter *Digest* „Auch per E-Mail“ einschalten.
+
+Technik (`src/LifeDashboard.Web/Mail/`):
+- Versand mit MailKit (SMTP, Port 465 TLS, sonst STARTTLS). Jeder andere SMTP-Anbieter geht genauso.
+- Zugangsdaten und Empfänger verschlüsselt in `secrets.dat` (Schlüssel `mail.smtp`, `mail.recipient`), vom
+  Bestätigungslink nur ein SHA-256-Hash. Logs enthalten weder Adressen noch Inhalte.
+- Außer der Bestätigungsmail geht nichts raus, solange die Adresse nicht bestätigt ist.
+- Digest per Mail zu denselben Uhrzeiten wie der Push (`DigestPushService`), Vorlagen in `MailTemplates`
+  (HTML mit Inline-Styles plus Textfassung, alle Werte HTML-kodiert). Neue Nachrichtenarten: Vorlage in
+  `MailTemplates` + Methode in `MailService`.
+
 ## Betrieb
 
 | Aufgabe | Befehl (in `/opt/dashboard`) |
