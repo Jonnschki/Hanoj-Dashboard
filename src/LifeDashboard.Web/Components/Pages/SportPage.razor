@@ -3,12 +3,20 @@
 @inject IActivityProvider Activities
 @inject SyncCoordinator Sync
 @inject IClock Clock
+@inject LifeDashboard.Web.Accounts.SportAccess SportAccess
 
 <PageTitle>Sport · Life Dashboard</PageTitle>
 
 <div class="page narrow">
     <h1 class="page-title">Sport</h1>
     <p class="muted">@summary</p>
+    @if (locked)
+    {
+        <Tile Title="Gesperrt">
+            <p>Die Sport-Auswertungen kommen ausschließlich aus Strava und sind erst nutzbar, wenn die Strava-Schnittstelle eingerichtet und verbunden ist (eigene Strava-API-App; Strava verlangt dafür ein aktives Abo).</p>
+            <a class="btn btn-secondary" href="einstellungen">Zu den Einstellungen</a>
+        </Tile>
+    }
 
     @if (week is not null)
     {
@@ -111,7 +119,10 @@
         </Tile>
     }
 
-    <h2 class="section-title">Letzte 30 Tage</h2>
+    @if (!locked)
+    {
+        <h2 class="section-title">Letzte 30 Tage</h2>
+    }
     @if (recent is { Count: 0 })
     {
         <p class="muted">Keine Aktivitäten.</p>
@@ -160,10 +171,21 @@
     private int periodIndex = 1;
     private bool showAllRecords;
     private string summary = "Lädt …";
+    private bool locked;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var status = await SportAccess.GetStatusAsync();
+        locked = !LifeDashboard.Web.Accounts.SportAccess.IsUnlocked(status);
+        if (locked)
+        {
+            summary = LifeDashboard.Web.Accounts.SportAccess.LockedMessage(status);
+        }
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender)
+        if (!firstRender || locked)
         {
             return;
         }

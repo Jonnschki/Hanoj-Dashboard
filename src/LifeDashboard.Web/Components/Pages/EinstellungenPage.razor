@@ -7,6 +7,7 @@
 @inject IEnumerable<IAccountConnector> Connectors
 @inject IOptions<MarketDataOptions> MarketOptions
 @inject LifeDashboard.Infrastructure.Persistence.SqliteActivityStore ActivityStore
+@inject SportAccess SportAccess
 
 <PageTitle>Einstellungen · Life Dashboard</PageTitle>
 
@@ -30,6 +31,10 @@
                     @if (account.IsConnected)
                     {
                         <button class="btn btn-secondary" @onclick="() => DisconnectAsync(account)">Trennen</button>
+                    }
+                    else if (account.Connector.Kind == ProviderKind.Strava && sportStatus == SportStatus.NotConfigured)
+                    {
+                        <span class="muted small">Erst Zugangsdaten unter „Strava &amp; Sport“ speichern</span>
                     }
                     else
                     {
@@ -111,19 +116,22 @@
         </div>
     </Tile>
 
-    <Tile Title="Sport">
-        <div class="form">
-            <strong>Zielkalender für Strava-Aktivitäten</strong>
-            <select class="input" @bind="sportTargetId">
-                <option value="">Kalender wählen</option>
-                @foreach (var option in sportTargets)
-                {
-                    <option value="@option.Id">@option.Name</option>
-                }
-            </select>
-            <p class="muted">Dieser Kalender wird mit Aktivitäten gefüllt, aber nicht in andere Kalender gespiegelt.</p>
-        </div>
-    </Tile>
+    @if (SportUnlocked)
+    {
+        <Tile Title="Sport">
+            <div class="form">
+                <strong>Zielkalender für Strava-Aktivitäten</strong>
+                <select class="input" @bind="sportTargetId">
+                    <option value="">Kalender wählen</option>
+                    @foreach (var option in sportTargets)
+                    {
+                        <option value="@option.Id">@option.Name</option>
+                    }
+                </select>
+                <p class="muted">Dieser Kalender wird mit Aktivitäten gefüllt, aber nicht in andere Kalender gespiegelt.</p>
+            </div>
+        </Tile>
+    }
 
     <Tile Title="Watchlist">
         <div class="form">
@@ -138,7 +146,10 @@
         <div class="button-row">
             <a class="btn btn-secondary" href="export/termine.xlsx" download data-enhance-nav="false">Termine → Excel</a>
             <a class="btn btn-secondary" href="export/termine.csv" download data-enhance-nav="false">Termine → CSV</a>
-            <a class="btn btn-secondary" href="export/sport.xlsx" download data-enhance-nav="false">Sport (12 Monate) → Excel</a>
+            @if (SportUnlocked)
+            {
+                <a class="btn btn-secondary" href="export/sport.xlsx" download data-enhance-nav="false">Sport (12 Monate) → Excel</a>
+            }
             <a class="btn btn-secondary" href="export/sync-protokoll.xlsx" download data-enhance-nav="false">Sync-Protokoll → Excel</a>
         </div>
     </Tile>
@@ -170,6 +181,10 @@
     private string watchlistPlaceholder = string.Empty;
     private string status = string.Empty;
 
+    private SportStatus? sportStatus;
+
+    private bool SportUnlocked => sportStatus is { } s && SportAccess.IsUnlocked(s);
+
     protected override void OnInitialized()
     {
         watchlistPlaceholder = string.Join(", ", MarketOptions.Value.Watchlist);
@@ -193,6 +208,7 @@
         }
 
         accounts = list;
+        sportStatus = await SportAccess.GetStatusAsync();
 
         var settings = await Sync.GetUserSettingsAsync();
         var selected = await Sync.GetSelectedCalendarIdsAsync();
