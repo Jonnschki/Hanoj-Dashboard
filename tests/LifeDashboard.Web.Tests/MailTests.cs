@@ -134,7 +134,55 @@ public sealed class MailTests : IDisposable
         var result = await mail.SendTestAsync();
 
         result.IsFailure.Should().BeTrue();
-        result.Error.Message.Should().Contain("App-Passwort");
+        result.Error.Message.Should().Contain("App-Passwort").And.Contain("POP3/IMAP");
+    }
+
+    [Fact]
+    public async Task Every_attempt_lands_in_the_mail_log_with_the_server_answer()
+    {
+        var mail = factory.UserServices().GetRequiredService<MailService>();
+        var log = factory.Services.GetRequiredService<MailLog>();
+
+        await mail.SendTestAsync();
+        transport.Fail = new MailKit.Security.AuthenticationException("535 Authentication credentials invalid");
+        await mail.SendTestAsync();
+
+        var entries = await log.LatestAsync();
+        entries.Should().HaveCount(2);
+        var failed = entries[0];
+        failed.Status.Should().Be(MailLog.Failed);
+        failed.Error.Should().Contain("535 Authentication credentials invalid");
+        failed.Recipient.Should().Be(DashboardFactory.AdminEmail);
+        failed.Server.Should().Be("smtp.gmail.com:587 als bot@example.com").And.NotContain("abcd", "nie das Passwort");
+        entries[1].Status.Should().Be(MailLog.Sent);
+        entries[1].Kind.Should().Be("Test");
+        entries[1].Subject.Should().Be("Testnachricht vom Life Dashboard");
+    }
+
+    [Fact]
+    public async Task Without_bot_mailbox_the_attempt_is_logged_as_not_configured()
+    {
+        using var plain = new DashboardFactory();
+        await plain.UserServices().GetRequiredService<MailService>().SendTestAsync();
+
+        (await plain.Services.GetRequiredService<MailLog>().LatestAsync()).Should().ContainSingle()
+            .Which.Status.Should().Be(MailLog.NotConfigured);
+    }
+
+    [Fact]
+    public async Task Only_admins_see_the_mail_log()
+    {
+        _ = factory.Services;
+        var accounts = factory.Services.GetRequiredService<LifeDashboard.Web.Users.AccountStore>();
+        accounts.TryAdd(new LifeDashboard.Web.Users.Account(
+            Guid.NewGuid().ToString("N"), "nutzer@example.at", PasswordHash.Create(DashboardFactory.Password, iterations: 1000),
+            LifeDashboard.Web.Users.AccountRole.User, EmailConfirmed: true, DateTimeOffset.UtcNow)).Should().BeTrue();
+
+        var admin = await (await factory.SignedInClientAsync()).GetStringAsync("/einstellungen");
+        var user = await (await factory.SignedInClientAsync("nutzer@example.at")).GetStringAsync("/einstellungen");
+
+        admin.Should().Contain("Mail-Protokoll");
+        user.Should().NotContain("Mail-Protokoll").And.Contain("E-Mail-Bot");
     }
 
     [Fact]

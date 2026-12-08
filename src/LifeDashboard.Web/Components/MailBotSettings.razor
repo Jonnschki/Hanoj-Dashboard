@@ -1,6 +1,10 @@
-@* E-Mail-Bot unter Einstellungen: schreibt an die (mit der Registrierung bestätigte) Kontoadresse. Bot-Postfach aus der .env. *@
+@* E-Mail-Bot unter Einstellungen: schreibt an die (mit der Registrierung bestätigte) Kontoadresse. Bot-Postfach aus der .env.
+   Admins sehen zusätzlich das Mail-Protokoll aller Sendeversuche. *@
 @using LifeDashboard.Web.Mail
+@using LifeDashboard.Web.Users
 @inject MailService Mail
+@inject MailLog Log
+@inject CurrentUser User
 
 <Tile Title="E-Mail-Bot">
     <div class="form">
@@ -15,12 +19,50 @@
         {
             <span class="muted">Der Bot schreibt dir von @botAddress an deine Kontoadresse <strong>@address</strong>.</span>
             <div class="button-row">
-                <button class="btn btn-secondary" @onclick="SendTestAsync" disabled="@isBusy">Testmail schicken</button>
+                <button class="btn btn-secondary" @onclick="SendTestAsync" disabled="@isBusy" aria-busy="@(isBusy ? "true" : "false")">
+                    @(isBusy ? "Wird verschickt …" : "Testmail schicken")
+                </button>
             </div>
         }
         @if (!string.IsNullOrEmpty(message))
         {
-            <p class="notice" role="status">@message</p>
+            <p class="@(isError ? "notice notice-error" : "notice")" role="status">@message</p>
+        }
+
+        @if (isAdmin)
+        {
+            <div class="mail-log-head">
+                <strong>Mail-Protokoll</strong>
+                <button class="btn btn-secondary btn-small" @onclick="LoadLogAsync" disabled="@isLoadingLog" aria-busy="@(isLoadingLog ? "true" : "false")">Aktualisieren</button>
+            </div>
+            <span class="muted small">Alle Sendeversuche aller Konten (90 Tage), neueste zuerst. Nur für Admins sichtbar.</span>
+            @if (log.Count == 0)
+            {
+                <p class="muted">Noch keine Sendeversuche.</p>
+            }
+            else
+            {
+                <ul class="mail-log">
+                    @foreach (var entry in log)
+                    {
+                        <li class="@(entry.IsSuccess ? "ok" : "failed")">
+                            <div class="mail-log-line">
+                                <span class="mail-log-status">@(entry.IsSuccess ? "✓" : "✕") @entry.Status</span>
+                                <span class="muted small">@entry.SentUtc.ToLocalTime().ToString("dd.MM. HH:mm:ss")</span>
+                            </div>
+                            <div class="small">@entry.Kind · an @entry.Recipient · „@entry.Subject“</div>
+                            @if (!string.IsNullOrEmpty(entry.Error))
+                            {
+                                <div class="small error">@entry.Error</div>
+                            }
+                            @if (!string.IsNullOrEmpty(entry.Server))
+                            {
+                                <div class="muted small">@entry.Server</div>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
         }
     </div>
 </Tile>
@@ -31,6 +73,10 @@
     private string message = string.Empty;
     private bool hasSmtp = true;
     private bool isBusy;
+    private bool isError;
+    private bool isAdmin;
+    private bool isLoadingLog;
+    private IReadOnlyList<MailLogEntry> log = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -38,17 +84,41 @@
         hasSmtp = status.Smtp is not null;
         botAddress = status.Smtp?.UserName ?? string.Empty;
         address = status.Address;
+        isAdmin = User.Account?.Role == AccountRole.Admin;
+        if (isAdmin)
+        {
+            log = await Log.LatestAsync(30);
+        }
+    }
+
+    private async Task LoadLogAsync()
+    {
+        isLoadingLog = true;
+        try
+        {
+            log = await Log.LatestAsync(30);
+        }
+        finally
+        {
+            isLoadingLog = false;
+        }
     }
 
     private async Task SendTestAsync()
     {
         isBusy = true;
-        message = "Wird verschickt …";
+        isError = false;
+        message = string.Empty;
         StateHasChanged();
         try
         {
             var result = await Mail.SendTestAsync();
+            isError = result.IsFailure;
             message = result.IsSuccess ? "Testmail verschickt (auch im Spam-Ordner nachsehen)." : result.Error.Message;
+            if (isAdmin)
+            {
+                log = await Log.LatestAsync(30);
+            }
         }
         finally
         {

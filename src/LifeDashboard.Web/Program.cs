@@ -70,6 +70,7 @@ builder.Services.AddExport();
 
 // E-Mail-Bot: ein Bot-Postfach aus der .env (MailOptions) für alle Benutzer.
 builder.Services.AddSingleton<IMailTransport, SmtpMailTransport>();
+builder.Services.AddSingleton(_ => new MailLog(Path.Combine(dataDirectory, "mail-log.db3")));
 builder.Services.AddSingleton<MailSender>();
 
 // Hintergrunddienste laufen für alle aktiven Konten: Digest zu den eingestellten Uhrzeiten, Strava-Abgleich.
