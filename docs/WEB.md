@@ -141,8 +141,8 @@ Ihr Root-Zertifikat muss einmal pro Gerät installiert werden.
   Push braucht ein Zertifikat, dem das Gerät ohne eigene CA vertraut, also die Tailscale-Adresse
   (`https://<name>.<tailnet>.ts.net`). Die Schlüssel (VAPID) und die angemeldeten Geräte liegen verschlüsselt
   in `/data/secrets.dat`.
-- **Digest über den Tag**: *Einstellungen → Digest*: Uhrzeiten (z. B. `06:30, 12:00, 18:00`, höchstens 8), Anzahl
-  Schlagzeilen, Themen und Quellen (Schnellwahl „Nur Finanzmedien“: Bloomberg, FT, CNBC, Economist, MarketWatch,
+- **Digest über den Tag**: *Einstellungen → Täglicher Digest* (jede Änderung wird sofort gespeichert): Uhrzeiten zum Antippen (06:30, 07:30, 12:00, 18:00, 21:00) plus eigene, höchstens 8; keine Uhrzeit = kein automatischer Digest. Push und/oder E-Mail, Anzahl
+  Schlagzeilen, Themen und Quellen (eingeklappt; Schnellwahl „Alle“, „Nur Österreich“, „Nur Finanzmedien“: Bloomberg, FT, CNBC, Economist, MarketWatch,
   Investing.com, Handelsblatt, WirtschaftsWoche). Der Server schickt zu jeder Uhrzeit einen Push, jeweils nur mit
   Schlagzeilen, die heute noch nicht kamen. Ein verpasster Zeitpunkt (Server-Neustart) wird bis 45 Minuten später
   nachgeholt, danach entfällt er. Die Uhrzeiten gelten in der Zeitzone `TZ` aus `docker-compose.yml` (Europe/Vienna).
@@ -249,8 +249,10 @@ Einmal pro Woche eine Zusammenfassung per Mail (E-Mail-Bot) und kurz per Push, e
 - Dienst `WeeklyReviewScheduler` prüft jede Minute, holt bis zu 2 Stunden nach und schickt je Woche nur einmal.
 
 ## Wetter
-Vorhersage von [Open-Meteo](https://open-meteo.com) (frei, ohne Schlüssel, Server in Europa). Jedes Konto wählt seinen
-Ort unter *Einstellungen → Wetter* (Ortssuche); übertragen werden nur der Suchbegriff und die Koordinaten des Orts.
+Vorhersage von [Open-Meteo](https://open-meteo.com) (frei, ohne Schlüssel, Server in Europa). Ohne eigene Wahl gilt
+**Wien**, das Wetter funktioniert also sofort. Ort ändern unter *Einstellungen → Wetter* (Schnellwahl der Landeshauptstädte
+oder Suche) oder durch Antippen der Wetter-Kachel; dort lässt sich das Wetter auch ausblenden. Übertragen werden nur der
+Suchbegriff und die Koordinaten des Orts.
 - **Dashboard:** Kachel „Wetter“ mit aktueller Temperatur, Tagesspanne und „Regen ab 15 Uhr“ bzw. „Heute trocken“.
 - **Termine im Freien:** Steht in den nächsten 36 Stunden ein Termin wie „Laufen“, „Radtour“, „Tennis“, „Wandern“ im
   Kalender, kommt ein Hinweis bei Regen/Schnee (ab 50 %), Frost oder Hitze, z. B. „Laufen um 18 Uhr – Regen

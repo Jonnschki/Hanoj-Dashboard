@@ -1,38 +1,52 @@
-@* Wetter unter Einstellungen: Ort suchen und wählen (Open-Meteo-Ortssuche). Übertragen wird nur der Suchbegriff. *@
+@* Wetter unter Einstellungen: Ort per Schnellwahl oder Suche (Open-Meteo), Wetter ein/aus. Jede Änderung wird sofort gespeichert. *@
 @using LifeDashboard.Core.Weather
 @inject SyncCoordinator Sync
 @inject IWeatherProvider Weather
 
 <Tile Title="Wetter">
     <div class="form" id="wetter">
-        @if (place is not null)
+        <label class="switch-row">
+            <span>
+                <strong class="block">Wetter anzeigen</strong>
+                <span class="muted">Auf dem Dashboard, im Digest und im Wochenrückblick.</span>
+            </span>
+            <input type="checkbox" class="switch" checked="@(!hidden)" @onchange="e => SetHiddenAsync(e.Value is not true)" />
+        </label>
+
+        @if (!hidden)
         {
             <div class="row-action">
                 <span>
-                    <strong class="block">@place.Name</strong>
-                    <span class="muted">@place.Region</span>
+                    <strong class="block">@Place.Name</strong>
+                    <span class="muted">@(Place.Region ?? string.Empty)@(chosen is null ? " · Standard" : string.Empty)</span>
                 </span>
-                <button class="btn btn-secondary btn-small" @onclick="ClearAsync" disabled="@isBusy">Entfernen</button>
-            </div>
-        }
-        else
-        {
-            <p class="muted">Noch kein Ort gewählt. Dann zeigen Dashboard und Digest kein Wetter.</p>
-        }
-
-        <form class="todo-due" @onsubmit="SearchAsync">
-            <input class="input" placeholder="Ort suchen, z. B. Wien" maxlength="80" @bind="query" aria-label="Ort" />
-            <button class="btn btn-secondary" type="submit" disabled="@isBusy" aria-busy="@(isBusy ? "true" : "false")">Suchen</button>
-        </form>
-
-        @if (results.Count > 0)
-        {
-            <div class="place-results">
-                @foreach (var hit in results)
+                @if (preview is not null)
                 {
-                    <button class="chip" @onclick="() => ChooseAsync(hit)">@hit.Label</button>
+                    <span class="weather-preview">@preview</span>
                 }
             </div>
+
+            <div class="chips" aria-label="Schnellwahl">
+                @foreach (var city in Cities)
+                {
+                    <button type="button" class="chip @(SamePlace(city, Place) ? "active" : "")" @onclick="() => ChooseAsync(city)">@city.Name</button>
+                }
+            </div>
+
+            <form class="todo-due" @onsubmit="SearchAsync">
+                <input class="input" placeholder="Anderen Ort suchen …" maxlength="80" @bind="query" aria-label="Ort suchen" />
+                <button class="btn btn-secondary" type="submit" disabled="@isBusy" aria-busy="@(isBusy ? "true" : "false")">Suchen</button>
+            </form>
+
+            @if (results.Count > 0)
+            {
+                <div class="chips">
+                    @foreach (var hit in results)
+                    {
+                        <button type="button" class="chip" @onclick="() => ChooseAsync(hit)">@hit.Label</button>
+                    }
+                </div>
+            }
         }
 
         @if (!string.IsNullOrEmpty(message))
@@ -45,14 +59,59 @@
 </Tile>
 
 @code {
-    private WeatherPlace? place;
+    private static readonly WeatherPlace[] Cities =
+    [
+        new("Wien", 48.21, 16.37, "Österreich"),
+        new("Graz", 47.07, 15.44, "Steiermark, Österreich"),
+        new("Linz", 48.31, 14.29, "Oberösterreich, Österreich"),
+        new("Salzburg", 47.80, 13.04, "Salzburg, Österreich"),
+        new("Innsbruck", 47.27, 11.39, "Tirol, Österreich"),
+        new("Klagenfurt", 46.62, 14.31, "Kärnten, Österreich"),
+        new("St. Pölten", 48.20, 15.63, "Niederösterreich, Österreich"),
+        new("Bregenz", 47.50, 9.75, "Vorarlberg, Österreich"),
+        new("Eisenstadt", 47.85, 16.52, "Burgenland, Österreich"),
+    ];
+
+    private WeatherPlace? chosen;
+    private bool hidden;
+    private string? preview;
     private string query = string.Empty;
     private IReadOnlyList<WeatherPlace> results = [];
     private string? message;
     private bool isError;
     private bool isBusy;
 
-    protected override async Task OnInitializedAsync() => place = (await Sync.GetUserSettingsAsync()).WeatherPlace;
+    private WeatherPlace Place => chosen ?? UserSettings.DefaultWeatherPlace;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var settings = await Sync.GetUserSettingsAsync();
+        (chosen, hidden) = (settings.WeatherPlace, settings.WeatherHidden);
+        await LoadPreviewAsync();
+    }
+
+    private static bool SamePlace(WeatherPlace a, WeatherPlace b)
+        => a.Name == b.Name && Math.Abs(a.Latitude - b.Latitude) < 0.05 && Math.Abs(a.Longitude - b.Longitude) < 0.05;
+
+    private async Task LoadPreviewAsync()
+    {
+        preview = null;
+        if (hidden)
+        {
+            return;
+        }
+
+        var forecast = await Weather.GetForecastAsync(Place);
+        if (forecast.IsSuccess)
+        {
+            var (text, symbol) = WeatherCodes.Describe(forecast.Value.Code);
+            preview = $"{symbol} {WeatherAdvice.Degrees(forecast.Value.TemperatureC)} · {text}";
+        }
+        else
+        {
+            preview = forecast.Error.Message;
+        }
+    }
 
     private async Task SearchAsync()
     {
@@ -70,29 +129,27 @@
         }
     }
 
-    private async Task ChooseAsync(WeatherPlace chosen)
+    private async Task ChooseAsync(WeatherPlace place)
     {
-        await SaveAsync(chosen);
-        results = [];
-        query = string.Empty;
-        isError = false;
-        message = $"Wetter für {chosen.Name} eingestellt.";
+        await SaveAsync(s => s with { WeatherPlace = place, WeatherHidden = false });
+        (chosen, hidden, results, query, isError) = (place, false, [], string.Empty, false);
+        message = $"Wetter für {place.Name} eingestellt.";
+        await LoadPreviewAsync();
     }
 
-    private async Task ClearAsync()
+    private async Task SetHiddenAsync(bool hide)
     {
-        await SaveAsync(null);
-        isError = false;
-        message = "Kein Wetter mehr.";
+        await SaveAsync(s => s with { WeatherHidden = hide });
+        (hidden, isError, message) = (hide, false, hide ? "Wetter ausgeblendet." : null);
+        await LoadPreviewAsync();
     }
 
-    private async Task SaveAsync(WeatherPlace? chosen)
+    private async Task SaveAsync(Func<UserSettings, UserSettings> change)
     {
         isBusy = true;
         try
         {
-            await Sync.SaveUserSettingsAsync((await Sync.GetUserSettingsAsync()) with { WeatherPlace = chosen });
-            place = chosen;
+            await Sync.SaveUserSettingsAsync(change(await Sync.GetUserSettingsAsync()));
         }
         finally
         {

@@ -119,7 +119,7 @@ public sealed class DigestService(SyncCoordinator sync, DailyDigestBuilder build
 
         string? weatherLine = null;
         IReadOnlyList<string> weatherHints = [];
-        if (settings.WeatherPlace is { } place && (await weather.GetForecastAsync(place, ct)) is { IsSuccess: true } forecast)
+        if (settings.EffectiveWeatherPlace is { } place && (await weather.GetForecastAsync(place, ct)) is { IsSuccess: true } forecast)
         {
             weatherLine = LifeDashboard.Core.Weather.WeatherAdvice.DigestLine(forecast.Value, clock.UtcNow, clock.LocalTimeZone);
             var upcoming = await sync.GetEventsAsync(new DateRange(clock.UtcNow, clock.UtcNow.AddHours(36)), ct);

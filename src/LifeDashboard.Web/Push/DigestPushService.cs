@@ -65,7 +65,7 @@ public sealed class DigestPushService(UserDirectory users, IClock clock, ILogger
             var mail = services.GetRequiredService<MailService>();
             var viaPush = settings.DigestPushEnabled && (await services.GetRequiredService<PushSubscriptionStore>().GetAllAsync()).Count > 0;
             var viaMail = settings.DigestMailEnabled && (await mail.GetStatusAsync()).IsReady;
-            if (!viaPush && !viaMail)
+            if (settings.DigestOff || (!viaPush && !viaMail))
             {
                 return null;
             }

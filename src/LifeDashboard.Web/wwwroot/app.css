@@ -669,3 +669,12 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 .more-link:active { background: var(--fill); }
 .more-link .icon { color: var(--primary); }
 .more-chevron { margin-left: auto; color: var(--muted); font-size: 20px; }
+
+/* Digest- und Wetter-Einstellungen */
+.digest-settings section { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 0.5px solid var(--separator); }
+.digest-settings section .switch-row { padding: 4px 0; }
+.digest-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.digest-add .input { width: auto; flex: 0 1 140px; }
+.digest-sources summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.digest-sources[open] { display: flex; flex-direction: column; gap: 8px; }
+.weather-preview { font-size: 15px; font-weight: 600; white-space: nowrap; }

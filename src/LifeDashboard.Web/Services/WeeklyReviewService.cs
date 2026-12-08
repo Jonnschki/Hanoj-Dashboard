@@ -234,7 +234,7 @@ public sealed class WeeklyReviewService(
         };
 
         // Wetter am Montag
-        if (settings.WeatherPlace is { } place && (await weather.GetForecastAsync(place, ct)) is { IsSuccess: true } forecast
+        if (settings.EffectiveWeatherPlace is { } place && (await weather.GetForecastAsync(place, ct)) is { IsSuccess: true } forecast
             && forecast.Value.Days.FirstOrDefault(d => d.Date == nextWeek) is { } monday)
         {
             var (text, symbol) = WeatherCodes.Describe(monday.Code);
