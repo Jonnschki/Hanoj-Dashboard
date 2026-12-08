@@ -15,7 +15,7 @@
 
     <div class="actions">
         <a class="btn btn-primary btn-refresh" href="sync?autostart=true">⟳&nbsp; Aktualisieren</a>
-        <button class="btn btn-secondary" @onclick="LoadAsync" disabled="@isBusy">@(isBusy ? "Lädt …" : "Neu laden")</button>
+        <button class="btn btn-secondary" @onclick="LoadAsync" disabled="@isBusy" aria-busy="@(isBusy ? "true" : "false")">@(isBusy ? "Lädt …" : "Neu laden")</button>
     </div>
 
     <div class="grid">

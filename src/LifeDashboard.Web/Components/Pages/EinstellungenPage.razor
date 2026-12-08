@@ -99,7 +99,7 @@
                     <option value="@category">@category</option>
                 }
             </select>
-            <button class="btn btn-secondary" @onclick="AddIcsAsync" disabled="@isAddingIcs">Abo hinzufügen und testen</button>
+            <button class="btn btn-secondary" @onclick="AddIcsAsync" disabled="@isAddingIcs" aria-busy="@(isAddingIcs ? "true" : "false")">Abo hinzufügen und testen</button>
             <p class="muted">@icsStatus</p>
             <p class="muted small">Der Link ist geheim (wer ihn kennt, sieht den Kalender). Er wird nur verschlüsselt im sicheren Speicher des Servers abgelegt.</p>
         </div>

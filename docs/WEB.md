@@ -243,6 +243,11 @@ Technik (`src/LifeDashboard.Web/Mail/`):
 - Versand mit MailKit (SMTP, Port 465 TLS, sonst STARTTLS). Jeder andere SMTP-Anbieter geht genauso.
 - Bot-Postfach aus der Konfiguration (`MailOptions`, Umgebungsvariablen `Mail__*`), nie in der Oberfläche oder in Logs.
 - `MailSender` (einer für alle) verschickt, `MailService` (je Konto) schreibt an die Kontoadresse.
+- **Mail-Protokoll:** Jeder Sendeversuch landet in `/data/mail-log.db3` (Zeit, Art, Empfänger, Betreff, Ergebnis,
+  Antwort des Mailservers; nie der Inhalt; 90 Tage). Admins sehen es unter *Einstellungen → E-Mail-Bot*. Am Server:
+  `docker compose exec backup sqlite3 /data/mail-log.db3 "SELECT * FROM MailLog ORDER BY Id DESC LIMIT 20"`.
+- Lehnt das Postfach die Anmeldung ab (`535`): bei GMX/WEB.DE in den Postfach-Einstellungen „POP3/IMAP-Abruf“
+  erlauben, bei Gmail ein App-Passwort verwenden.
 - Von Links in Mails wird nur ein SHA-256-Hash gespeichert (`Security/OneTimeToken`). Je Adresse und Mail-Art
   höchstens eine Konto-Mail alle 2 Minuten (Schutz vor Mail-Bomben über das Registrierungsformular).
   Logs enthalten weder Adressen noch Inhalte.
@@ -267,7 +272,7 @@ Updates nur über PR → merge → `./deploy/update.sh` (nicht direkt auf dem Se
 
 Jede Nacht um `BACKUP_TIME` (Standard 03:15, nach der Sicherung der Gutachten-App) entsteht
 `dashboard-JJJJ-MM-TT_HHMM.tar.gz` in `BACKUP_DIR` (Server: `/srv/dashboard-backup`), aufbewahrt `BACKUP_KEEP_DAYS` Tage.
-Inhalt: `accounts.json`, je Konto eine konsistente Kopie der SQLite-Datenbank (`sqlite3 .backup` mit
+Inhalt: `accounts.json`, `mail-log.db3`, je Konto eine konsistente Kopie der SQLite-Datenbank (`sqlite3 .backup` mit
 Integritätsprüfung) und die `secrets.dat`, die Schlüssel aus `keys/` und die Zertifizierungsstelle des Proxys.
 Sicherungen aus der Zeit vor den Benutzerkonten lassen sich ebenfalls zurückspielen (die App übernimmt die Daten beim
 Start wieder ins Admin-Konto).

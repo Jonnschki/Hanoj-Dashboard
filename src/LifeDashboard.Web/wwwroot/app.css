@@ -391,8 +391,38 @@ h1:focus { outline: none; }
     transition: transform var(--medium) var(--spring), filter var(--fast), background var(--fast), box-shadow var(--medium) var(--ease);
 }
 .btn:hover { filter: brightness(1.06); }
-.btn:active { transform: scale(0.95); transition-duration: 80ms; }
+.btn:active, .btn.is-pressed { transform: scale(0.94); filter: brightness(0.9); transition-duration: 70ms; }
 .btn:disabled { opacity: 0.5; cursor: default; transform: none; }
+
+/* Feedback beim Drücken (js/press.js): Welle vom Finger aus, Kreisel während der Server antwortet. */
+.btn { position: relative; overflow: hidden; isolation: isolate; }
+.btn .ripple {
+    position: absolute; z-index: -1; border-radius: 50%; pointer-events: none;
+    background: currentColor; opacity: 0.28; transform: scale(0);
+    animation: btn-ripple 600ms var(--ease) forwards;
+}
+.btn.is-waiting, .btn[aria-busy="true"] { cursor: progress; }
+.btn.is-waiting:disabled, .btn[aria-busy="true"]:disabled { opacity: 0.75; }
+.btn.is-waiting::after, .btn[aria-busy="true"]::after {
+    content: ""; flex: none; width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid currentColor; border-right-color: transparent; opacity: 0;
+    animation: btn-spin 700ms linear infinite, btn-spin-in 200ms var(--ease) 300ms forwards;
+}
+.btn[aria-busy="true"]::after { animation-delay: 0s, 0s; }
+@keyframes btn-ripple { to { transform: scale(1); opacity: 0; } }
+@keyframes btn-spin { to { transform: rotate(360deg); } }
+@keyframes btn-spin-in { to { opacity: 1; } }
+.btn-small { min-height: 30px; padding: 4px 12px; font-size: 14px; }
+.notice-error { background: color-mix(in srgb, var(--negative) 12%, transparent); color: var(--negative); }
+
+/* Mail-Protokoll (nur Admins) */
+.mail-log-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+.mail-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mail-log li { padding: 10px 12px; border-radius: var(--radius-md); background: var(--fill); border-left: 3px solid var(--positive); }
+.mail-log li.failed { border-left-color: var(--negative); }
+.mail-log-line { display: flex; justify-content: space-between; gap: 8px; }
+.mail-log-status { font-weight: 600; }
+.mail-log li.failed .mail-log-status { color: var(--negative); }
 .btn-primary {
     background: var(--primary);
     color: #FFFFFF;
