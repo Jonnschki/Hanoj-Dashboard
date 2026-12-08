@@ -50,7 +50,8 @@ CADDY_TLS=internal
 PROXY_HTTPS_PORT=8443
 APP_LOCAL_PORT=8090
 
-# Login: ./deploy/set-password.sh
+# Admin-Konto (E-Mail + Passwort: ./deploy/set-password.sh). Weitere Benutzer registrieren sich selbst.
+ADMIN_EMAIL=
 DASHBOARD_PASSWORD_HASH=
 
 DEMO_MODE=false

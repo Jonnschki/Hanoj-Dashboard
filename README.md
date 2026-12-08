@@ -18,7 +18,7 @@ Kurzfassung Server (`/opt/dashboard`):
 git clone https://github.com/Jonnschki/Hanoj-Dashboard.git /opt/dashboard && cd /opt/dashboard
 ./deploy/setup-env.sh "192.168.0.10, server.local" https://server.local:8443
 nano .env                          # App-Registrierungen eintragen
-./deploy/set-password.sh           # Login-Passwort
+./deploy/set-password.sh           # Admin-Konto (E-Mail + Passwort)
 docker compose up -d --build --wait
 sudo ufw allow 8443/tcp comment 'Life Dashboard'
 ./deploy/setup-tailscale.sh        # eigenes Gerät "dashboard" im Tailnet, feste Login-Adresse

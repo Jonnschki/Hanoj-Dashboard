@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Setzt (oder ändert) das Login-Passwort: fragt es verdeckt ab, erzeugt den Hash mit der App selbst
-# und schreibt ihn als DASHBOARD_PASSWORD_HASH in die .env. Danach wird die App neu gestartet.
+# Setzt (oder ändert) das Passwort des Admin-Kontos: fragt es verdeckt ab, erzeugt den Hash mit der App selbst
+# und schreibt ihn als DASHBOARD_PASSWORD_HASH in die .env. Fehlt ADMIN_EMAIL, wird auch die Adresse abgefragt.
+# Danach wird die App neu gestartet; ein neuer Hash gilt beim Start als neues Admin-Passwort (alte Anmeldungen enden).
+# Andere Benutzer ändern ihr Passwort selbst über "Passwort vergessen" auf der Login-Seite.
 #
 #   ./deploy/set-password.sh
 set -euo pipefail
@@ -10,6 +12,20 @@ cd "$(dirname "$0")/.."
 if [[ ! -f .env ]]; then
   echo "Keine .env – zuerst ./deploy/setup-env.sh ausführen." >&2
   exit 1
+fi
+
+if ! grep -qE '^ADMIN_EMAIL=.+@' .env; then
+  read -r -p "E-Mail-Adresse des Admin-Kontos (damit meldest du dich an): " admin_email
+  admin_email="$(printf '%s' "$admin_email" | tr '[:upper:]' '[:lower:]')"
+  if [[ ! "$admin_email" =~ ^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$ ]]; then
+    echo "Keine gültige E-Mail-Adresse. Nichts geändert." >&2
+    exit 1
+  fi
+  if grep -q '^ADMIN_EMAIL=' .env; then
+    sed -i "s|^ADMIN_EMAIL=.*|ADMIN_EMAIL=$admin_email|" .env
+  else
+    echo "ADMIN_EMAIL=$admin_email" >> .env
+  fi
 fi
 
 read -r -s -p "Neues Passwort (mind. 10 Zeichen): " pw1; echo

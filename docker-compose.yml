@@ -21,6 +21,8 @@ services:
       Web__DataDirectory: /data
       # Feste Adresse für die Konto-Logins (OAuth-Rückleitung), z. B. https://dashboard.tailnet-name.ts.net
       Web__PublicBaseUrl: ${PUBLIC_BASE_URL:-}
+      # Admin-Konto (beim ersten Start angelegt, übernimmt die bisherigen Daten); weitere Benutzer registrieren sich selbst
+      Auth__AdminEmail: ${ADMIN_EMAIL:-}
       Auth__PasswordHash: ${DASHBOARD_PASSWORD_HASH:-}
       App__UseDemoData: ${DEMO_MODE:-false}
       Microsoft__ClientId: ${MICROSOFT_CLIENT_ID:-}
