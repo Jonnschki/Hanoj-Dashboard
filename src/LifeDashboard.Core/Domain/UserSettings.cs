@@ -55,6 +55,9 @@ public sealed record UserSettings
     /// <summary>Uhrzeit des Wochenrückblicks (lokal). Default 18:00.</summary>
     public TimeOnly WeeklyReviewTime { get; init; } = new(18, 0);
 
+    /// <summary>Kein automatischer Digest (keine Uhrzeit gewählt). Die Digest-Seite und „Jetzt schicken“ gehen weiterhin.</summary>
+    public bool DigestOff { get; init; }
+
     /// <summary>Anzahl Schlagzeilen im Digest (1–10).</summary>
     public int DigestHeadlineCount { get; init; } = 5;
 
@@ -126,8 +129,17 @@ public sealed record UserSettings
     /// <summary>Zuletzt verwendete Spaltenzuordnung für den CSV-Import der Bank (null = jedes Mal raten).</summary>
     public Finance.CsvMapping? BankCsvMapping { get; init; }
 
-    /// <summary>Ort für das Wetter (Dashboard, Digest). Null = kein Wetter.</summary>
+    /// <summary>Gewählter Ort für das Wetter (Dashboard, Digest). Null = Standard (<see cref="DefaultWeatherPlace"/>).</summary>
     public Weather.WeatherPlace? WeatherPlace { get; init; }
+
+    /// <summary>Wetter ausblenden (Dashboard, Digest, Rückblick).</summary>
+    public bool WeatherHidden { get; init; }
+
+    /// <summary>Ohne eigene Wahl gilt Wien, damit das Wetter sofort funktioniert.</summary>
+    public static readonly Weather.WeatherPlace DefaultWeatherPlace = new("Wien", 48.21, 16.37, "Österreich");
+
+    /// <summary>Ort, für den das Wetter angezeigt wird; null nur, wenn das Wetter ausgeblendet ist.</summary>
+    public Weather.WeatherPlace? EffectiveWeatherPlace => WeatherHidden ? null : WeatherPlace ?? DefaultWeatherPlace;
 
     /// <summary>
     /// Abonnierte ICS-Kalender fremder Personen/Firmen (immer read-only).

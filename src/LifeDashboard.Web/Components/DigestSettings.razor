@@ -1,80 +1,100 @@
-@* Digest unter Einstellungen: Uhrzeiten (je ein Push bzw. eine Mail), Quellen und Themen der Schlagzeilen. Eigener Speichern-Knopf. *@
+@* Digest unter Einstellungen: Uhrzeiten, Weg (Push/Mail), Umfang, Themen, Quellen. Jede Änderung wird sofort gespeichert. *@
 @using LifeDashboard.Infrastructure.News
+@using LifeDashboard.Web.Mail
 @using LifeDashboard.Web.Push
 @inject SyncCoordinator Sync
 @inject DigestService Digest
 @inject WebPushSender Sender
+@inject MailService Mail
 
-<Tile Title="Digest">
-    <div class="form">
-        <strong>Uhrzeiten (je ein Push, kommagetrennt)</strong>
-        <input class="input" inputmode="numeric" placeholder="06:30, 12:00, 18:00" @bind="times" />
-
-        <label class="switch-row">
-            <span>
-                <strong class="block">Als Push schicken</strong>
-                <span class="muted">An alle Geräte unter „Benachrichtigungen“. Jeder Push bringt nur Schlagzeilen, die heute noch nicht kamen.</span>
-            </span>
-            <input type="checkbox" class="switch" @bind="pushEnabled" />
-        </label>
-
-        <label class="switch-row">
-            <span>
-                <strong class="block">Auch per E-Mail</strong>
-                <span class="muted">Über den E-Mail-Bot an deine Kontoadresse.</span>
-            </span>
-            <input type="checkbox" class="switch" @bind="mailEnabled" />
-        </label>
-
-        <strong>Anzahl Schlagzeilen</strong>
-        <select class="input" @bind="headlineCount">
-            @foreach (var n in new[] { 3, 5, 7, 10 })
-            {
-                <option value="@n">@n</option>
-            }
-        </select>
-
-        <strong>Themen</strong>
-        @foreach (var topic in topics)
+<Tile Title="Täglicher Digest">
+    <div class="form digest-settings" id="digest">
+        @if (loaded)
         {
-            <label class="switch-row">
-                <span>@topic.Label</span>
-                <input type="checkbox" class="switch" @bind="topic.IsSelected" />
-            </label>
-        }
+            <section>
+                <strong class="block">Wann</strong>
+                <div class="chips" aria-label="Uhrzeiten">
+                    @foreach (var preset in Presets)
+                    {
+                        var on = times.Contains(preset);
+                        <button type="button" class="chip @(on ? "active" : "")" aria-pressed="@(on ? "true" : "false")" @onclick="() => ToggleTimeAsync(preset)">@Time(preset)</button>
+                    }
+                    @foreach (var custom in times.Where(t => !Presets.Contains(t)))
+                    {
+                        <button type="button" class="chip active" aria-pressed="true" title="Entfernen" @onclick="() => ToggleTimeAsync(custom)">@Time(custom) ✕</button>
+                    }
+                </div>
+                <div class="digest-add">
+                    <input class="input" type="time" aria-label="Eigene Uhrzeit" @bind="customTime" />
+                    <button type="button" class="btn btn-secondary btn-small" @onclick="AddCustomAsync">Uhrzeit hinzufügen</button>
+                </div>
+                <span class="muted small">@(times.Count == 0 ? "Keine Uhrzeit gewählt: kein automatischer Digest." : $"Jeden Tag um {string.Join(", ", times.Select(Time))} Uhr.")</span>
+            </section>
 
-        <strong>Quellen</strong>
-        <div class="button-row">
-            <button class="btn btn-secondary" @onclick="SelectFinance">Nur Finanzmedien</button>
-            <button class="btn btn-secondary" @onclick="() => SelectAll(true)">Alle</button>
-            <button class="btn btn-secondary" @onclick="() => SelectAll(false)">Keine</button>
-        </div>
-        @foreach (var group in sources.GroupBy(s => s.Region))
-        {
-            <span class="muted small">@RegionLabel(group.Key)</span>
-            <div class="source-chips">
-                @foreach (var source in group)
+            <section>
+                <strong class="block">Wie</strong>
+                <label class="switch-row">
+                    <span>Push aufs Handy/den PC <span class="muted small block">An alle Geräte unter „Benachrichtigungen“.</span></span>
+                    <input type="checkbox" class="switch" @bind="pushEnabled" @bind:after="SaveAsync" />
+                </label>
+                <label class="switch-row">
+                    <span>E-Mail <span class="muted small block">@(mailReady ? "An deine Kontoadresse." : "E-Mail-Bot am Server ist nicht eingerichtet.")</span></span>
+                    <input type="checkbox" class="switch" @bind="mailEnabled" @bind:after="SaveAsync" disabled="@(!mailReady && !mailEnabled)" />
+                </label>
+            </section>
+
+            <section>
+                <strong class="block">Schlagzeilen</strong>
+                <div class="chips" aria-label="Anzahl Schlagzeilen">
+                    @foreach (var n in new[] { 3, 5, 7, 10 })
+                    {
+                        <button type="button" class="chip @(headlineCount == n ? "active" : "")" aria-pressed="@(headlineCount == n ? "true" : "false")" @onclick="() => SetCountAsync(n)">@n</button>
+                    }
+                </div>
+                <div class="chips" aria-label="Themen">
+                    @foreach (var topic in topics)
+                    {
+                        <button type="button" class="chip @(topic.IsSelected ? "active" : "")" aria-pressed="@(topic.IsSelected ? "true" : "false")" @onclick="() => ToggleTopicAsync(topic)">@topic.Label</button>
+                    }
+                </div>
+            </section>
+
+            <details class="digest-sources">
+                <summary>Quellen · @SourceSummary</summary>
+                <div class="chips">
+                    <button type="button" class="chip" @onclick="() => SelectSourcesAsync(_ => true)">Alle</button>
+                    <button type="button" class="chip" @onclick="() => SelectSourcesAsync(s => s.Region == NewsRegion.Austria)">Nur Österreich</button>
+                    <button type="button" class="chip" @onclick="() => SelectSourcesAsync(s => FinanceSources.Contains(s.Name))">Nur Finanzmedien</button>
+                </div>
+                @foreach (var group in sources.GroupBy(s => s.Region))
                 {
-                    <label class="source-chip">
-                        <input type="checkbox" @bind="source.IsSelected" />
-                        <span>@source.Name</span>
-                    </label>
+                    <span class="muted small block">@RegionLabel(group.Key)</span>
+                    <div class="chips">
+                        @foreach (var source in group)
+                        {
+                            <button type="button" class="chip @(source.IsSelected ? "active" : "")" aria-pressed="@(source.IsSelected ? "true" : "false")" @onclick="() => ToggleSourceAsync(source)">@source.Name</button>
+                        }
+                    </div>
                 }
+            </details>
+
+            <div class="button-row">
+                <a class="btn btn-secondary btn-small" href="digest">Vorschau</a>
+                <button type="button" class="btn btn-secondary btn-small" @onclick="SendNowAsync" disabled="@isSending" aria-busy="@(isSending ? "true" : "false")">@(isSending ? "Wird geschickt …" : "Jetzt als Push schicken")</button>
             </div>
         }
 
-        <div class="button-row">
-            <button class="btn btn-primary" @onclick="SaveAsync">Digest speichern</button>
-            <button class="btn btn-secondary" @onclick="SendNowAsync" disabled="@isSending" aria-busy="@(isSending ? "true" : "false")">@(isSending ? "Wird geschickt …" : "Jetzt als Push schicken")</button>
-        </div>
         @if (!string.IsNullOrEmpty(message))
         {
-            <p class="muted" role="status">@message</p>
+            <p class="@(isError ? "notice notice-error" : "notice")" role="status">@message</p>
         }
+        <p class="muted small">Änderungen werden sofort gespeichert. Jeder Digest bringt nur Schlagzeilen, die heute noch nicht kamen, dazu Termine, Aufgaben und Wetter.</p>
     </div>
 </Tile>
 
 @code {
+    private static readonly TimeOnly[] Presets = [new(6, 30), new(7, 30), new(12, 0), new(18, 0), new(21, 0)];
+
     /// <summary>Wirtschafts- und Finanzmedien für den Schnellknopf.</summary>
     private static readonly HashSet<string> FinanceSources = new(StringComparer.Ordinal)
     {
@@ -95,38 +115,42 @@
         public bool IsSelected { get; set; } = isSelected;
     }
 
-    private string times = string.Empty;
+    private bool loaded;
+    private List<TimeOnly> times = [];
+    private TimeOnly? customTime;
     private bool pushEnabled = true;
     private bool mailEnabled;
+    private bool mailReady;
     private int headlineCount = 5;
     private List<TopicChoice> topics = [];
     private List<Choice> sources = [];
-    private string message = string.Empty;
+    private string? message;
+    private bool isError;
     private bool isSending;
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!firstRender)
-        {
-            return;
-        }
+    private string SourceSummary => sources.All(s => s.IsSelected) ? "alle" : $"{sources.Count(s => s.IsSelected)} von {sources.Count}";
 
+    protected override async Task OnInitializedAsync()
+    {
         var settings = await Sync.GetUserSettingsAsync();
-        times = string.Join(", ", settings.EffectiveDigestTimes.Select(t => t.ToString("HH:mm", CultureInfo.InvariantCulture)));
+        times = settings.DigestOff ? [] : [.. settings.EffectiveDigestTimes];
         pushEnabled = settings.DigestPushEnabled;
         mailEnabled = settings.DigestMailEnabled;
         headlineCount = Math.Clamp(settings.DigestHeadlineCount, 1, 10);
         topics =
         [
             new("Politik", NewsCategory.Politics, settings.DigestCategories.Count == 0 || settings.DigestCategories.Contains(NewsCategory.Politics)),
-            new("Welt & Geopolitik", NewsCategory.World, settings.DigestCategories.Count == 0 || settings.DigestCategories.Contains(NewsCategory.World)),
+            new("Welt", NewsCategory.World, settings.DigestCategories.Count == 0 || settings.DigestCategories.Contains(NewsCategory.World)),
             new("Wirtschaft & Märkte", NewsCategory.Economy, settings.DigestCategories.Count == 0 || settings.DigestCategories.Contains(NewsCategory.Economy)),
         ];
         sources = NewsFeedCatalog.Sources
             .Select(s => new Choice(s.Source, s.Region, settings.DigestSources.Count == 0 || settings.DigestSources.Contains(s.Source, StringComparer.Ordinal)))
             .ToList();
-        StateHasChanged();
+        loaded = true;
+        mailReady = (await Mail.GetStatusAsync()).IsReady;
     }
+
+    private static string Time(TimeOnly t) => t.ToString("HH:mm", CultureInfo.InvariantCulture);
 
     private static string RegionLabel(NewsRegion region) => region switch
     {
@@ -136,42 +160,88 @@
         _ => "International",
     };
 
-    private void SelectFinance()
+    private async Task ToggleTimeAsync(TimeOnly time)
     {
-        foreach (var source in sources)
+        if (!times.Remove(time))
         {
-            source.IsSelected = FinanceSources.Contains(source.Name);
+            if (times.Count >= UserSettings.MaxDigestTimes)
+            {
+                Fail($"Höchstens {UserSettings.MaxDigestTimes} Uhrzeiten pro Tag.");
+                return;
+            }
+
+            times = [.. times.Append(time).Order()];
+        }
+
+        await SaveAsync();
+    }
+
+    private async Task AddCustomAsync()
+    {
+        if (customTime is not { } t)
+        {
+            Fail("Bitte zuerst eine Uhrzeit wählen.");
+            return;
+        }
+
+        var rounded = new TimeOnly(t.Hour, t.Minute);
+        customTime = null;
+        if (!times.Contains(rounded))
+        {
+            await ToggleTimeAsync(rounded);
         }
     }
 
-    private void SelectAll(bool selected)
+    private async Task SetCountAsync(int count)
+    {
+        headlineCount = count;
+        await SaveAsync();
+    }
+
+    private async Task ToggleTopicAsync(TopicChoice topic)
+    {
+        if (topic.IsSelected && topics.Count(t => t.IsSelected) == 1)
+        {
+            Fail("Mindestens ein Thema bleibt ausgewählt.");
+            return;
+        }
+
+        topic.IsSelected = !topic.IsSelected;
+        await SaveAsync();
+    }
+
+    private async Task ToggleSourceAsync(Choice source)
+    {
+        if (source.IsSelected && sources.Count(s => s.IsSelected) == 1)
+        {
+            Fail("Mindestens eine Quelle bleibt ausgewählt.");
+            return;
+        }
+
+        source.IsSelected = !source.IsSelected;
+        await SaveAsync();
+    }
+
+    private async Task SelectSourcesAsync(Func<Choice, bool> select)
     {
         foreach (var source in sources)
         {
-            source.IsSelected = selected;
+            source.IsSelected = select(source);
         }
+
+        await SaveAsync();
     }
 
-    private async Task<bool> SaveCoreAsync()
+    private void Fail(string text) => (message, isError) = (text, true);
+
+    private async Task SaveAsync()
     {
-        var parsed = UserSettings.ParseDigestTimes(times);
-        if (parsed.IsFailure)
-        {
-            message = parsed.Error.Message;
-            return false;
-        }
-
-        if (!sources.Any(s => s.IsSelected) || !topics.Any(t => t.IsSelected))
-        {
-            message = "Mindestens eine Quelle und ein Thema auswählen.";
-            return false;
-        }
-
         var current = await Sync.GetUserSettingsAsync();
         await Sync.SaveUserSettingsAsync(current with
         {
-            DigestTime = parsed.Value[0],
-            DigestTimes = parsed.Value,
+            DigestOff = times.Count == 0,
+            DigestTime = times.Count > 0 ? times[0] : current.DigestTime,
+            DigestTimes = times.Count > 0 ? [.. times] : current.DigestTimes,
             DigestPushEnabled = pushEnabled,
             DigestMailEnabled = mailEnabled,
             DigestHeadlineCount = headlineCount,
@@ -179,36 +249,21 @@
             DigestSources = sources.All(s => s.IsSelected) ? [] : sources.Where(s => s.IsSelected).Select(s => s.Name).ToList(),
             DigestCategories = topics.All(t => t.IsSelected) ? [] : topics.Where(t => t.IsSelected).Select(t => t.Category).ToList(),
         });
-
-        times = string.Join(", ", parsed.Value.Select(t => t.ToString("HH:mm", CultureInfo.InvariantCulture)));
-        return true;
-    }
-
-    private async Task SaveAsync()
-    {
-        if (await SaveCoreAsync())
-        {
-            message = $"Gespeichert. Nächste Digests: {times}.";
-        }
+        (message, isError) = ("Gespeichert.", false);
     }
 
     private async Task SendNowAsync()
     {
         isSending = true;
-        message = "Digest wird erstellt …";
+        (message, isError) = ("Digest wird erstellt …", false);
         StateHasChanged();
         try
         {
-            if (!await SaveCoreAsync())
-            {
-                return;
-            }
-
             var content = await Digest.BuildAsync();
             var result = await Sender.SendAsync(new PushMessage("Digest · jetzt", content.PushText, "/digest", "digest"));
-            message = result.Sent > 0
-                ? $"An {result.Sent} Gerät(e) geschickt ({content.Headlines.Count} Schlagzeilen)."
-                : "Kein Gerät angemeldet. Erst unter „Benachrichtigungen“ aktivieren.";
+            (message, isError) = result.Sent > 0
+                ? ($"An {result.Sent} Gerät(e) geschickt ({content.Headlines.Count} Schlagzeilen).", false)
+                : ("Kein Gerät angemeldet. Erst unter „Benachrichtigungen“ aktivieren.", true);
         }
         finally
         {

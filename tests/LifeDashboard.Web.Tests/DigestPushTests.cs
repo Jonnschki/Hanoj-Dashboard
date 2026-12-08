@@ -190,6 +190,32 @@ public sealed class DigestPushTests : IDisposable
     }
 
     [Fact]
+    public async Task Weather_works_without_a_chosen_place_and_can_be_hidden()
+    {
+        var (service, clock, phone) = await ArrangeAsync(s => s with { DigestTimes = [Slot], DigestSources = ["Bloomberg"], DigestHeadlineCount = 1 });
+        using var _ = phone;
+
+        (await service.RunOnceAsync(CancellationToken.None)).Should().Be(Slot);
+        Payload(phone, pushes.Bodies.Should().ContainSingle().Subject).GetProperty("body").GetString().Should().Contain("Wetter Wien", "ohne eigene Wahl gilt Wien");
+
+        var sync = factory.UserServices().GetRequiredService<SyncCoordinator>();
+        await sync.SaveUserSettingsAsync((await sync.GetUserSettingsAsync()) with { WeatherHidden = true, DigestTimes = [Slot, Slot.AddMinutes(30)] });
+        clock.UtcNow = Now.AddMinutes(30);
+        (await service.RunOnceAsync(CancellationToken.None)).Should().Be(Slot.AddMinutes(30));
+        Payload(phone, pushes.Bodies[^1]).GetProperty("body").GetString().Should().NotContain("Wetter");
+    }
+
+    [Fact]
+    public async Task No_automatic_digest_when_no_time_is_chosen()
+    {
+        var (service, _, phone) = await ArrangeAsync(s => s with { DigestTimes = [Slot], DigestOff = true });
+        using var _ = phone;
+
+        (await service.RunOnceAsync(CancellationToken.None)).Should().BeNull();
+        pushes.Bodies.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Digest_brings_the_weather_for_the_chosen_place()
     {
         var (service, _, phone) = await ArrangeAsync(s => s with { DigestTimes = [Slot], DigestSources = ["Bloomberg"], DigestHeadlineCount = 1, WeatherPlace = new LifeDashboard.Core.Weather.WeatherPlace("Wien", 48.21, 16.37) });

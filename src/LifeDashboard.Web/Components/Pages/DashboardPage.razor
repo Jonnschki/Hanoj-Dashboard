@@ -82,10 +82,10 @@
         </Tile>
 
         <Tile Title="Wetter" Class="span-third">
-            <a class="tile-link" href="@(weatherPlace is null ? "einstellungen#wetter" : "digest")">
+            <a class="tile-link" href="einstellungen#wetter" title="Ort ändern">
                 @if (weatherPlace is null)
                 {
-                    <div class="muted">Ort unter Einstellungen → Wetter wählen.</div>
+                    <div class="muted">Wetter ist ausgeblendet. Unter Einstellungen → Wetter wieder einschalten.</div>
                 }
                 else
                 {
@@ -248,7 +248,7 @@
 
     private async Task LoadWeatherAsync(IEnumerable<CalendarEvent> events)
     {
-        weatherPlace = (await Sync.GetUserSettingsAsync()).WeatherPlace;
+        weatherPlace = (await Sync.GetUserSettingsAsync()).EffectiveWeatherPlace;
         weatherHints = [];
         if (weatherPlace is null)
         {
