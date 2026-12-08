@@ -1,4 +1,4 @@
-@* Digest unter Einstellungen: Uhrzeiten (je ein Push), Quellen und Themen der Schlagzeilen. Eigener Speichern-Knopf. *@
+@* Digest unter Einstellungen: Uhrzeiten (je ein Push bzw. eine Mail), Quellen und Themen der Schlagzeilen. Eigener Speichern-Knopf. *@
 @using LifeDashboard.Infrastructure.News
 @using LifeDashboard.Web.Push
 @inject SyncCoordinator Sync
@@ -16,6 +16,14 @@
                 <span class="muted">An alle Geräte unter „Benachrichtigungen“. Jeder Push bringt nur Schlagzeilen, die heute noch nicht kamen.</span>
             </span>
             <input type="checkbox" class="switch" @bind="pushEnabled" />
+        </label>
+
+        <label class="switch-row">
+            <span>
+                <strong class="block">Auch per E-Mail</strong>
+                <span class="muted">Über den E-Mail-Bot an deine bestätigte Adresse (unten unter „E-Mail-Bot“ einrichten).</span>
+            </span>
+            <input type="checkbox" class="switch" @bind="mailEnabled" />
         </label>
 
         <strong>Anzahl Schlagzeilen</strong>
@@ -89,6 +97,7 @@
 
     private string times = string.Empty;
     private bool pushEnabled = true;
+    private bool mailEnabled;
     private int headlineCount = 5;
     private List<TopicChoice> topics = [];
     private List<Choice> sources = [];
@@ -105,6 +114,7 @@
         var settings = await Sync.GetUserSettingsAsync();
         times = string.Join(", ", settings.EffectiveDigestTimes.Select(t => t.ToString("HH:mm", CultureInfo.InvariantCulture)));
         pushEnabled = settings.DigestPushEnabled;
+        mailEnabled = settings.DigestMailEnabled;
         headlineCount = Math.Clamp(settings.DigestHeadlineCount, 1, 10);
         topics =
         [
@@ -163,6 +173,7 @@
             DigestTime = parsed.Value[0],
             DigestTimes = parsed.Value,
             DigestPushEnabled = pushEnabled,
+            DigestMailEnabled = mailEnabled,
             DigestHeadlineCount = headlineCount,
             // Alles ausgewählt = leer speichern, damit neue Quellen später automatisch dabei sind.
             DigestSources = sources.All(s => s.IsSelected) ? [] : sources.Where(s => s.IsSelected).Select(s => s.Name).ToList(),

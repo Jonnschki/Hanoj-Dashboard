@@ -1,0 +1,136 @@
+@* E-Mail-Bot unter Einstellungen: eigenes Bot-Postfach (SMTP), Empfänger mit Bestätigungslink, Testmail. *@
+@using LifeDashboard.Web.Mail
+@inject MailStore Store
+@inject MailService Mail
+@inject NavigationManager Navigation
+
+<Tile Title="E-Mail-Bot">
+    <div class="form">
+        <p class="muted small">
+            Der Bot läuft auf deinem Server und schreibt über ein <strong>eigenes Postfach nur für ihn</strong>, getrennt von
+            deinen Adressen. Kostenlos z. B. mit einem neuen Gmail-Konto: Bestätigung in zwei Schritten einschalten, unter
+            <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">myaccount.google.com/apppasswords</a>
+            ein App-Passwort erstellen und hier eintragen. (Direkt vom Server zu senden geht nicht: Heim-Internetanschlüsse
+            werden von Gmail, Outlook &amp; Co. abgelehnt.)
+        </p>
+
+        <strong>Bot-Postfach</strong>
+        <span class="muted">@smtpStatus</span>
+        <div class="filters">
+            <input class="input" autocomplete="off" placeholder="SMTP-Server" aria-label="SMTP-Server" @bind="host" />
+            <input class="input input-port" inputmode="numeric" autocomplete="off" placeholder="Port" aria-label="Port" @bind="port" />
+        </div>
+        <input class="input" type="email" autocomplete="off" placeholder="Adresse des Bot-Postfachs" aria-label="Adresse des Bot-Postfachs" @bind="userName" />
+        <input class="input" type="password" autocomplete="new-password" placeholder="@(hasPassword ? "App-Passwort (gespeichert, leer = unverändert)" : "App-Passwort")" aria-label="App-Passwort" @bind="password" />
+        <input class="input" autocomplete="off" placeholder="Absendername" aria-label="Absendername" @bind="fromName" />
+        <button class="btn btn-secondary" @onclick="SaveSmtpAsync">Postfach speichern</button>
+
+        <strong>Empfänger</strong>
+        <span class="muted">@recipientStatus</span>
+        <input class="input" type="email" autocomplete="email" placeholder="Deine E-Mail-Adresse" aria-label="Deine E-Mail-Adresse" @bind="recipient" />
+        <div class="button-row">
+            <button class="btn btn-secondary" @onclick="SendConfirmationAsync" disabled="@(isBusy || !hasSmtp)">Bestätigungsmail schicken</button>
+            @if (isReady)
+            {
+                <button class="btn btn-secondary" @onclick="SendTestAsync" disabled="@isBusy">Testmail schicken</button>
+            }
+        </div>
+        @if (!string.IsNullOrEmpty(message))
+        {
+            <p class="notice" role="status">@message</p>
+        }
+    </div>
+</Tile>
+
+@code {
+    private string host = "smtp.gmail.com";
+    private int port = 587;
+    private string userName = string.Empty;
+    private string password = string.Empty;
+    private string fromName = "Life Dashboard";
+    private string recipient = string.Empty;
+    private string smtpStatus = string.Empty;
+    private string recipientStatus = string.Empty;
+    private string message = string.Empty;
+    private bool hasPassword;
+    private bool hasSmtp;
+    private bool isReady;
+    private bool isBusy;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        var status = await Mail.GetStatusAsync();
+        if (status.Smtp is { } smtp)
+        {
+            host = smtp.Host;
+            port = smtp.Port;
+            userName = smtp.UserName;
+            fromName = smtp.FromName;
+        }
+
+        recipient = status.Recipient?.Address ?? string.Empty;
+        Show(status);
+        StateHasChanged();
+    }
+
+    private void Show(MailStatus status)
+    {
+        hasSmtp = status.Smtp is not null;
+        hasPassword = hasSmtp;
+        isReady = status.IsReady;
+        smtpStatus = status.Smtp is { } s ? $"Eingerichtet: {s.UserName} über {s.Host}:{s.Port}" : "Noch kein Bot-Postfach.";
+        recipientStatus = status.Recipient switch
+        {
+            null => "Noch keine Adresse.",
+            { Confirmed: true } r => $"Bestätigt: {r.Address}",
+            var r => $"Wartet auf Bestätigung: {r.Address} (Link in der Mail, 24 Stunden gültig)",
+        };
+    }
+
+    private async Task SaveSmtpAsync()
+    {
+        var result = await Store.SaveSmtpAsync(host, port, userName, password, fromName);
+        password = string.Empty; // Passwort nicht im Feld stehen lassen
+        message = result.IsSuccess ? "Bot-Postfach gespeichert. Jetzt deine Adresse eintragen und bestätigen." : result.Error.Message;
+        Show(await Mail.GetStatusAsync());
+    }
+
+    private async Task SendConfirmationAsync()
+    {
+        await RunAsync(async () =>
+        {
+            var result = await Mail.SendConfirmationAsync(recipient, new Uri(Navigation.BaseUri));
+            message = result.IsSuccess ? "Bestätigungsmail verschickt. Bitte den Link darin öffnen (auch im Spam-Ordner nachsehen)." : result.Error.Message;
+        });
+    }
+
+    private async Task SendTestAsync()
+    {
+        await RunAsync(async () =>
+        {
+            var result = await Mail.SendTestAsync();
+            message = result.IsSuccess ? "Testmail verschickt." : result.Error.Message;
+        });
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        isBusy = true;
+        message = "Wird verschickt …";
+        StateHasChanged();
+        try
+        {
+            await action();
+            Show(await Mail.GetStatusAsync());
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+}

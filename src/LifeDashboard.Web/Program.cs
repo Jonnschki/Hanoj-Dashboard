@@ -1,4 +1,5 @@
 using System.Globalization;
+using LifeDashboard.Web.Mail;
 using LifeDashboard.Web.Services;
 using LifeDashboard.Core.Abstractions;
 using LifeDashboard.Infrastructure;
@@ -73,6 +74,11 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<DigestPushService>
 builder.Services.AddHostedService<StravaSyncService>();
 builder.Services.AddSingleton(SportAccess.FromServices); // Sport bleibt gesperrt, bis Strava angebunden ist
 
+// E-Mail-Bot: eigenes Bot-Postfach (SMTP), Empfänger erst nach Bestätigung
+builder.Services.AddSingleton<MailStore>();
+builder.Services.AddSingleton<IMailTransport, SmtpMailTransport>();
+builder.Services.AddSingleton<MailService>();
+
 // Login: ein Benutzer, Passwort-Hash aus der Konfiguration, Cookie.
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<LoginThrottle>();
@@ -143,6 +149,7 @@ app.MapPost("/abmelden", async (HttpContext context) =>
 app.MapAccountLinks();
 app.MapExports();
 app.MapPush();
+app.MapMail();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 // SQLite-Migrationen beim Start ausführen (wie in der App beim ersten Zugriff), damit Fehler sofort sichtbar sind.

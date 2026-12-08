@@ -3,11 +3,12 @@ using System.Text.Json;
 using LifeDashboard.Web.Services;
 using LifeDashboard.Core.Abstractions;
 using LifeDashboard.Core.Digest;
+using LifeDashboard.Web.Mail;
 
 namespace LifeDashboard.Web.Push;
 
 /// <summary>
-/// Schickt den Digest zu den eingestellten Uhrzeiten als Push an alle angemeldeten Geräte.
+/// Schickt den Digest zu den eingestellten Uhrzeiten als Push an alle angemeldeten Geräte und/oder per E-Mail-Bot.
 /// Prüft jede Minute; verpasste Zeitpunkte (Neustart) werden nur kurz nachgeholt, siehe <see cref="DigestSchedule.CatchUpWindow"/>.
 /// Was heute schon verschickt wurde, liegt in secrets.dat (übersteht einen Neustart, keine Doppel-Pushes).
 /// </summary>
@@ -43,7 +44,10 @@ public sealed class DigestPushService(IServiceScopeFactory scopes, IClock clock,
             await using var scope = scopes.CreateAsyncScope();
             var services = scope.ServiceProvider;
             var settings = await services.GetRequiredService<SyncCoordinator>().GetUserSettingsAsync(ct);
-            if (!settings.DigestPushEnabled || (await services.GetRequiredService<PushSubscriptionStore>().GetAllAsync()).Count == 0)
+            var mail = services.GetRequiredService<MailService>();
+            var viaPush = settings.DigestPushEnabled && (await services.GetRequiredService<PushSubscriptionStore>().GetAllAsync()).Count > 0;
+            var viaMail = settings.DigestMailEnabled && (await mail.GetStatusAsync()).IsReady;
+            if (!viaPush && !viaMail)
             {
                 return null;
             }
@@ -66,8 +70,18 @@ public sealed class DigestPushService(IServiceScopeFactory scopes, IClock clock,
             await SaveAsync(store, state.MarkSent(times, now, links));
 
             var title = $"Digest · {slot.ToString("HH:mm", CultureInfo.InvariantCulture)}";
-            var result = await services.GetRequiredService<WebPushSender>().SendAsync(new PushMessage(title, content.PushText, "/digest", "digest"), ct);
-            logger.LogInformation("Digest {Slot} verschickt: {Sent} Geräte, {Failed} fehlgeschlagen", slot, result.Sent, result.Failed);
+            if (viaPush)
+            {
+                var result = await services.GetRequiredService<WebPushSender>().SendAsync(new PushMessage(title, content.PushText, "/digest", "digest"), ct);
+                logger.LogInformation("Digest {Slot} verschickt: {Sent} Geräte, {Failed} fehlgeschlagen", slot, result.Sent, result.Failed);
+            }
+
+            if (viaMail)
+            {
+                var sent = await mail.SendDigestAsync(content, title, ct);
+                logger.LogInformation("Digest {Slot} per Mail: {Result}", slot, sent.IsSuccess ? "verschickt" : "fehlgeschlagen");
+            }
+
             return slot;
         }
         finally

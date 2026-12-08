@@ -372,6 +372,7 @@ h1:focus { outline: none; }
 /* ---------- Formulare und Knöpfe ---------- */
 .actions, .button-row, .filters { display: flex; flex-wrap: wrap; gap: 10px; }
 .filters .input { flex: 1 1 180px; }
+.filters .input-port { flex: 0 1 110px; }
 .form { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
 .form .btn { align-self: flex-start; }
 

@@ -37,6 +37,9 @@ public sealed record UserSettings
     /// <summary>Digest als Push an die angemeldeten Geräte schicken (Web).</summary>
     public bool DigestPushEnabled { get; init; } = true;
 
+    /// <summary>Digest zusätzlich per E-Mail schicken (Web, E-Mail-Bot; nur an eine bestätigte Adresse).</summary>
+    public bool DigestMailEnabled { get; init; }
+
     /// <summary>Quellen (z. B. "Bloomberg") für die Schlagzeilen im Digest. Leer = alle Quellen.</summary>
     public IReadOnlyList<string> DigestSources { get; init; } = [];
 
