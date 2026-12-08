@@ -71,6 +71,105 @@ public static class MailTemplates
         return new("Testnachricht vom Life Dashboard", Layout("Alles bereit ✓", body), $"Der E-Mail-Bot funktioniert. Gesendet am {when}.");
     }
 
+    /// <summary>Wochenrückblick: Sport, Aufgaben, kommende Woche, Wetter, Märkte.</summary>
+    public static MailContent WeeklyReview(WeeklyReview review, Uri? dashboard)
+    {
+        ArgumentNullException.ThrowIfNull(review);
+        var html = new StringBuilder();
+        var text = new StringBuilder();
+
+        void Line(string value)
+        {
+            html.Append(Paragraph(value));
+            text.Append(value).Append('\n');
+        }
+
+        void Section(string title)
+        {
+            html.Append(Heading(title));
+            text.Append(CultureInfo.InvariantCulture, $"\n{title.ToUpper(De)}\n");
+        }
+
+        Section("Sport");
+        if (review.SportText is null)
+        {
+            Line("Keine Aktivitäten.");
+        }
+        else
+        {
+            Line(review.SportText);
+            if (review.StrengthText is { } strength)
+            {
+                Line(strength);
+            }
+
+            foreach (var record in review.NewRecords.Take(5))
+            {
+                Line($"🏆 {record.Exercise}: {record.WeightKg.ToString("0.#", De)} kg × {record.Reps} (≈ {record.EstimatedOneRepMax.ToString("0.#", De)} kg 1RM)");
+            }
+        }
+
+        Section("Aufgaben");
+        Line($"{review.TodosDone} erledigt · {review.TodosOpen} offen" + (review.TodosOverdue > 0 ? $" · {review.TodosOverdue} überfällig" : string.Empty));
+        foreach (var todo in review.TodosNextWeek.Take(8))
+        {
+            Line($"☐ {todo.Title} – {todo.DueDate!.Value.ToString("ddd d.M.", De)}");
+        }
+
+        Section("Nächste Woche");
+        if (review.NextWeek.Count == 0)
+        {
+            Line("Keine Termine.");
+        }
+
+        foreach (var day in review.NextWeek)
+        {
+            var label = day.Date.ToString("dddd, d. MMMM", De);
+            html.Append(CultureInfo.InvariantCulture, $"<p style=\"margin:10px 0 4px;font-weight:600\">{Encode(label)}</p>");
+            text.Append(CultureInfo.InvariantCulture, $"{label}\n");
+            foreach (var e in day.Events.Take(6))
+            {
+                html.Append(CultureInfo.InvariantCulture, $"<p style=\"margin:0 0 4px\"><span style=\"color:#8E8E93;font-size:13px\">{Encode(e.When)}</span> {Encode(e.Title)}</p>");
+                text.Append(CultureInfo.InvariantCulture, $"  {e.When}  {e.Title}\n");
+            }
+
+            if (day.Events.Count > 6)
+            {
+                html.Append(Small($"+{day.Events.Count - 6} weitere"));
+                text.Append(CultureInfo.InvariantCulture, $"  +{day.Events.Count - 6} weitere\n");
+            }
+        }
+
+        if (review.WeatherLine is { } weather)
+        {
+            Section("Wetter");
+            Line(weather);
+        }
+
+        if (review.Quotes.Count > 0)
+        {
+            Section("Märkte");
+            html.Append("<table role=\"presentation\" width=\"100%\" style=\"border-collapse:collapse;font-size:14px\">");
+            foreach (var q in review.Quotes.Select(QuoteItem.From))
+            {
+                var color = q.IsUp ? "#248A3D" : "#D70015";
+                html.Append(CultureInfo.InvariantCulture, $"<tr><td style=\"padding:5px 0;border-top:1px solid #E5E5EA\">{Encode(q.Symbol)}</td><td align=\"right\" style=\"padding:5px 0;border-top:1px solid #E5E5EA\">{Encode(q.Price)}</td><td align=\"right\" style=\"padding:5px 0 5px 10px;border-top:1px solid #E5E5EA;color:{color};font-weight:600\">{Encode(q.Change)}</td></tr>");
+                text.Append(CultureInfo.InvariantCulture, $"{q.Symbol}  {q.Price}  {q.Change}\n");
+            }
+
+            html.Append("</table>").Append(Small($"{review.MarketSource} · Veränderung zum Vortag"));
+        }
+
+        if (dashboard is not null)
+        {
+            var link = new Uri(dashboard, "rueckblick");
+            html.Append(Button("Im Dashboard öffnen", link));
+            text.Append(CultureInfo.InvariantCulture, $"\nIm Dashboard: {link.AbsoluteUri}\n");
+        }
+
+        return new($"Wochenrückblick {review.Title}", Layout("Wochenrückblick", html.ToString()), text.ToString());
+    }
+
     /// <summary>Daily Digest: Schlagzeilen, Termine heute, Kurse, Sport.</summary>
     public static MailContent Digest(DigestContent content, string title, Uri? dashboard)
     {

@@ -86,6 +86,7 @@ public sealed class CurrentUser(IHttpContextAccessor http, AuthenticationStatePr
         Forward<SyncCoordinator>(services);
         Forward<NewsCoordinator>(services);
         Forward<DigestService>(services);
+        Forward<WeeklyReviewService>(services);
         Forward<DailyDigestBuilder>(services);
         Forward<SportAccess>(services);
         Forward<PushSubscriptionStore>(services);

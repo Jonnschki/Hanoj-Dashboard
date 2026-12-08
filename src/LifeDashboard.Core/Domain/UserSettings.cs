@@ -46,6 +46,15 @@ public sealed record UserSettings
     /// <summary>Themen für die Schlagzeilen im Digest. Leer = alle Themen.</summary>
     public IReadOnlyList<NewsCategory> DigestCategories { get; init; } = [];
 
+    /// <summary>Wochenrückblick per Mail (und kurz per Push) verschicken.</summary>
+    public bool WeeklyReviewEnabled { get; init; }
+
+    /// <summary>Tag des Wochenrückblicks (lokal). Default Sonntag.</summary>
+    public DayOfWeek WeeklyReviewDay { get; init; } = DayOfWeek.Sunday;
+
+    /// <summary>Uhrzeit des Wochenrückblicks (lokal). Default 18:00.</summary>
+    public TimeOnly WeeklyReviewTime { get; init; } = new(18, 0);
+
     /// <summary>Anzahl Schlagzeilen im Digest (1–10).</summary>
     public int DigestHeadlineCount { get; init; } = 5;
 

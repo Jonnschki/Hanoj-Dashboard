@@ -203,4 +203,54 @@ public sealed class DigestPushTests : IDisposable
     }
 
     private static string Html(string body) => WebUtility.HtmlDecode(body);
+
+    [Theory]
+    [InlineData(2026, 12, 13, "2026-12-07")] // Sonntag → laufende Woche
+    [InlineData(2026, 12, 11, "2026-12-07")] // Freitag → laufende Woche
+    [InlineData(2026, 12, 14, "2026-12-07")] // Montag → vergangene Woche
+    [InlineData(2026, 12, 17, "2026-12-07")] // Donnerstag → vergangene Woche
+    public void Weekly_review_covers_the_running_week_from_friday(int year, int month, int day, string expected)
+        => WeeklyReviewService.ReviewWeek(new DateTimeOffset(year, month, day, 12, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc)
+            .Should().Be(DateOnly.Parse(expected, System.Globalization.CultureInfo.InvariantCulture));
+
+    [Fact]
+    public void Weekly_review_is_due_on_its_day_for_two_hours()
+    {
+        var sunday18 = new DateTimeOffset(2026, 12, 13, 18, 0, 0, TimeSpan.Zero);
+        WeeklyReviewScheduler.IsDue(sunday18, DayOfWeek.Sunday, new TimeOnly(18, 0)).Should().BeTrue();
+        WeeklyReviewScheduler.IsDue(sunday18.AddMinutes(-1), DayOfWeek.Sunday, new TimeOnly(18, 0)).Should().BeFalse();
+        WeeklyReviewScheduler.IsDue(sunday18.AddHours(2), DayOfWeek.Sunday, new TimeOnly(18, 0)).Should().BeFalse();
+        WeeklyReviewScheduler.IsDue(sunday18.AddDays(1), DayOfWeek.Sunday, new TimeOnly(18, 0)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Weekly_review_goes_out_once_per_week_by_mail_and_push()
+    {
+        var (_, clock, phone) = await ArrangeAsync(s => s with { WeeklyReviewEnabled = true, WeeklyReviewDay = Now.DayOfWeek, WeeklyReviewTime = Slot.AddMinutes(-1) });
+        using var _ = phone;
+
+        // Benutzer-Container nutzt die echte Uhr: Aufgabe in der echten Rückblick-Woche erledigen.
+        var store = factory.UserServices().GetRequiredService<LifeDashboard.Infrastructure.Persistence.SqliteTodoStore>();
+        var week = WeeklyReviewService.ReviewWeek(DateTimeOffset.UtcNow, TimeZoneInfo.Local);
+        var doneAt = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(week.ToDateTime(new TimeOnly(10, 0)), TimeZoneInfo.Local), TimeSpan.Zero);
+        var todo = LifeDashboard.Core.Todos.TodoItem.Create("Steuer erledigen", week, null, doneAt.AddDays(-1)).Value with { DoneUtc = doneAt };
+        await store.SaveAsync(todo);
+        var nextWeekTodo = LifeDashboard.Core.Todos.TodoItem.Create("Reifen wechseln", week.AddDays(9), null, doneAt).Value;
+        await store.SaveAsync(nextWeekTodo);
+
+        var scheduler = new WeeklyReviewScheduler(factory.Services.GetRequiredService<UserDirectory>(), clock, NullLogger<WeeklyReviewScheduler>.Instance);
+        (await scheduler.RunOnceAsync(CancellationToken.None)).Should().Be(1);
+        (await scheduler.RunOnceAsync(CancellationToken.None)).Should().Be(0, "einmal pro Woche");
+
+        var mail = mails.Sent.Should().ContainSingle().Subject;
+        mail.To.Should().Be(DashboardFactory.AdminEmail);
+        mail.Subject.Should().StartWith("Wochenrückblick KW ");
+        mail.TextBody.Should().Contain("SPORT").And.Contain("AUFGABEN").And.Contain("1 erledigt").And.Contain("☐ Reifen wechseln").And.Contain("NÄCHSTE WOCHE");
+        var push = Payload(phone, pushes.Bodies.Should().ContainSingle().Subject);
+        push.GetProperty("url").GetString().Should().Be("/rueckblick");
+        push.GetProperty("body").GetString().Should().Contain("1 Aufgaben erledigt");
+
+        var off = new WeeklyReviewScheduler(factory.Services.GetRequiredService<UserDirectory>(), new FixedClock(Now.AddDays(1)), NullLogger<WeeklyReviewScheduler>.Instance);
+        (await off.RunOnceAsync(CancellationToken.None)).Should().Be(0, "anderer Tag");
+    }
 }
