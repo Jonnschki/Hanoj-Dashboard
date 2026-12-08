@@ -26,6 +26,24 @@ public sealed record EnduranceSummary(string SportType, string Label, int Count,
 /// <summary>Krafttraining einer Woche.</summary>
 public sealed record WeeklyVolume(DateOnly WeekStart, int Sessions, int WorkingSets, double VolumeKg);
 
+/// <summary>Kilometer und Bewegungszeit einer Woche (alle Einheiten).</summary>
+public sealed record WeeklyDistance(DateOnly WeekStart, int Sessions, double DistanceKm, TimeSpan MovingTime);
+
+/// <summary>Stand der optionalen Wochenziele für Kilometer und Zeit (Ziel 0 = aus).</summary>
+public sealed record WeekTargets(double DistanceKm, int KmGoal, TimeSpan MovingTime, int MinutesGoal)
+{
+    public bool HasKmGoal => KmGoal > 0;
+
+    public bool HasMinutesGoal => MinutesGoal > 0;
+
+    public int KmPercent => HasKmGoal ? (int)Math.Min(100, DistanceKm * 100 / KmGoal) : 0;
+
+    public int MinutesPercent => HasMinutesGoal ? (int)Math.Min(100, MovingTime.TotalMinutes * 100 / MinutesGoal) : 0;
+}
+
+/// <summary>Bester Satz einer Übung in einer Einheit (für den Verlauf).</summary>
+public sealed record ExercisePoint(DateTimeOffset StartUtc, double EstimatedOneRepMax, double WeightKg, int Reps);
+
 /// <summary>Bestwert einer Übung (nach geschätztem 1RM).</summary>
 public sealed record PersonalRecord(string Exercise, double WeightKg, int Reps, double EstimatedOneRepMax, DateTimeOffset AchievedUtc, string ActivityId);
 
@@ -142,8 +160,73 @@ public static class SportAnalysis
         return best.Values.OrderByDescending(p => p.AchievedUtc).ThenBy(p => p.Exercise, StringComparer.Ordinal).ToList();
     }
 
-    /// <summary>Kurze Zeile für den Digest, z. B. "Sport: 2/3 diese Woche · Serie 4 Wo. · zuletzt Krafttraining gestern".</summary>
-    public static string? DigestLine(IReadOnlyCollection<SportActivity> activities, DateTimeOffset nowUtc, TimeZoneInfo zone, int goal)
+    /// <summary>Kilometer und Zeit dieser Woche gegen die optionalen Ziele.</summary>
+    public static WeekTargets Targets(IEnumerable<SportActivity> activities, DateTimeOffset nowUtc, TimeZoneInfo zone, int kmGoal, int minutesGoal)
+    {
+        var current = WeekStart(nowUtc, zone);
+        var week = activities.Where(a => WeekStart(a.StartUtc, zone) == current).ToList();
+        return new WeekTargets(
+            week.Sum(a => a.DistanceMeters) / 1000d,
+            Math.Clamp(kmGoal, 0, 1000),
+            TimeSpan.FromTicks(week.Sum(a => a.MovingTime.Ticks)),
+            Math.Clamp(minutesGoal, 0, 6000));
+    }
+
+    /// <summary>Kilometer und Zeit je Woche der letzten <paramref name="weeks"/> Wochen (älteste zuerst, leere Wochen mit 0).</summary>
+    public static IReadOnlyList<WeeklyDistance> Distance(IEnumerable<SportActivity> activities, DateTimeOffset nowUtc, TimeZoneInfo zone, int weeks = 12)
+    {
+        var current = WeekStart(nowUtc, zone);
+        var byWeek = activities.GroupBy(a => WeekStart(a.StartUtc, zone)).ToDictionary(g => g.Key, g => g.ToList());
+        return Enumerable.Range(0, weeks)
+            .Select(i => current.AddDays(-7 * (weeks - 1 - i)))
+            .Select(week => byWeek.TryGetValue(week, out var list)
+                ? new WeeklyDistance(week, list.Count, list.Sum(a => a.DistanceMeters) / 1000d, TimeSpan.FromTicks(list.Sum(a => a.MovingTime.Ticks)))
+                : new WeeklyDistance(week, 0, 0, TimeSpan.Zero))
+            .ToList();
+    }
+
+    /// <summary>Längste Serie von Wochen in Folge mit erreichtem Einheiten-Ziel (laufende Woche zählt erst, wenn erreicht).</summary>
+    public static int BestStreakWeeks(IEnumerable<SportActivity> activities, TimeZoneInfo zone, int goal)
+    {
+        goal = Math.Clamp(goal, 1, 14);
+        var met = activities.GroupBy(a => WeekStart(a.StartUtc, zone)).Where(g => g.Count() >= goal).Select(g => g.Key).Order().ToList();
+        int best = 0, run = 0;
+        DateOnly? previous = null;
+        foreach (var week in met)
+        {
+            run = previous is { } p && p.AddDays(7) == week ? run + 1 : 1;
+            best = Math.Max(best, run);
+            previous = week;
+        }
+
+        return best;
+    }
+
+    /// <summary>Übungen aus den Krafttrainings, häufigste zuerst (für die Auswahl im Verlauf).</summary>
+    public static IReadOnlyList<string> ExerciseNames(IEnumerable<SportActivity> activities)
+        => activities
+            .Where(a => a.IsStrength)
+            .SelectMany(a => HevyDescriptionParser.Parse(a.Description)?.Exercises ?? [])
+            .Where(e => e.BestSet is { EstimatedOneRepMax: not null })
+            .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count())
+            .ThenBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => g.First().Name)
+            .ToList();
+
+    /// <summary>Bester Satz (geschätztes 1RM) je Einheit für eine Übung, älteste zuerst.</summary>
+    public static IReadOnlyList<ExercisePoint> ExerciseHistory(IEnumerable<SportActivity> activities, string exercise)
+        => activities
+            .Where(a => a.IsStrength)
+            .OrderBy(a => a.StartUtc)
+            .Select(a => (a.StartUtc, Log: HevyDescriptionParser.Parse(a.Description)?.Exercises
+                .FirstOrDefault(e => string.Equals(e.Name, exercise, StringComparison.OrdinalIgnoreCase))))
+            .Where(x => x.Log?.BestSet is { EstimatedOneRepMax: not null, WeightKg: not null, Reps: not null })
+            .Select(x => new ExercisePoint(x.StartUtc, Math.Round(x.Log!.BestSet!.EstimatedOneRepMax!.Value, 1), x.Log.BestSet.WeightKg!.Value, x.Log.BestSet.Reps!.Value))
+            .ToList();
+
+    /// <summary>Kurze Zeile für den Digest, z. B. "Sport: 2/3 diese Woche · 12/20 km · Serie 4 Wo. · zuletzt Krafttraining gestern".</summary>
+    public static string? DigestLine(IReadOnlyCollection<SportActivity> activities, DateTimeOffset nowUtc, TimeZoneInfo zone, int goal, int kmGoal = 0, int minutesGoal = 0)
     {
         if (activities.Count == 0)
         {
@@ -152,6 +235,16 @@ public static class SportAnalysis
 
         var week = Week(activities, nowUtc, zone, goal);
         var text = $"Sport: {week.Sessions}/{week.Goal} diese Woche";
+        var targets = Targets(activities, nowUtc, zone, kmGoal, minutesGoal);
+        if (targets.HasKmGoal)
+        {
+            text += $" · {targets.DistanceKm.ToString("0", De)}/{targets.KmGoal} km";
+        }
+
+        if (targets.HasMinutesGoal)
+        {
+            text += $" · {(int)targets.MovingTime.TotalMinutes}/{targets.MinutesGoal} min";
+        }
         if (week.StreakWeeks > 0)
         {
             text += $" · Serie {week.StreakWeeks} Wo.";

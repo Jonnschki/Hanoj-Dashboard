@@ -99,6 +99,12 @@ public sealed record UserSettings
     /// <summary>Wochenziel: so viele Sporteinheiten pro Woche (1–14). Grundlage für die Serie.</summary>
     public int SportWeeklyGoal { get; init; } = 3;
 
+    /// <summary>Optionales Wochenziel in Kilometern (alle Ausdauer-Einheiten). 0 = aus.</summary>
+    public int SportWeeklyKmGoal { get; init; }
+
+    /// <summary>Optionales Wochenziel in Minuten Bewegungszeit (alle Einheiten). 0 = aus.</summary>
+    public int SportWeeklyMinutesGoal { get; init; }
+
     /// <summary>Eigene Watchlist. Leer = Watchlist aus appsettings.json verwenden.</summary>
     public IReadOnlyList<string> Watchlist { get; init; } = [];
 

@@ -38,6 +38,22 @@
                 }
             </select>
 
+            <strong>Zusätzliche Wochenziele (optional)</strong>
+            <div class="todo-due">
+                <select class="input" aria-label="Kilometer pro Woche" @bind="kmGoal" @bind:after="SaveGoalAsync">
+                    @foreach (var km in KmChoices)
+                    {
+                        <option value="@km">@(km == 0 ? "kein km-Ziel" : $"{km} km / Woche")</option>
+                    }
+                </select>
+                <select class="input" aria-label="Zeit pro Woche" @bind="minutesGoal" @bind:after="SaveGoalAsync">
+                    @foreach (var min in MinuteChoices)
+                    {
+                        <option value="@min">@(min == 0 ? "kein Zeitziel" : $"{min / 60.0:0.#} h / Woche".Replace('.', ','))</option>
+                    }
+                </select>
+            </div>
+
             <span class="muted">@syncStatus</span>
             @if (canSync)
             {
@@ -61,6 +77,10 @@
     private string credentialStatus = string.Empty;
     private string callbackDomain = "die Adresse des Dashboards";
     private int weeklyGoal = 3;
+    private int kmGoal;
+    private int minutesGoal;
+    private static readonly int[] KmChoices = [0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 150];
+    private static readonly int[] MinuteChoices = [0, 60, 90, 120, 150, 180, 240, 300, 360, 480, 600];
     private string syncStatus = string.Empty;
     private string message = string.Empty;
     private bool canSync;
@@ -89,7 +109,10 @@
         credentialStatus = stored is not null
             ? $"Eigene Zugangsdaten gespeichert (Client-ID {stored.ClientId}). Zum Ändern neu eingeben."
             : "Noch keine eigenen Zugangsdaten (es gilt die Server-Konfiguration, falls vorhanden).";
-        weeklyGoal = Math.Clamp((await Sync.GetUserSettingsAsync()).SportWeeklyGoal, 1, 7);
+        var settings = await Sync.GetUserSettingsAsync();
+        weeklyGoal = Math.Clamp(settings.SportWeeklyGoal, 1, 7);
+        kmGoal = KmChoices.Contains(settings.SportWeeklyKmGoal) ? settings.SportWeeklyKmGoal : 0;
+        minutesGoal = MinuteChoices.Contains(settings.SportWeeklyMinutesGoal) ? settings.SportWeeklyMinutesGoal : 0;
         await RefreshLockAsync();
         await RefreshStatusAsync();
         StateHasChanged();
@@ -128,8 +151,13 @@
     private async Task SaveGoalAsync()
     {
         var current = await Sync.GetUserSettingsAsync();
-        await Sync.SaveUserSettingsAsync(current with { SportWeeklyGoal = weeklyGoal });
-        message = $"Wochenziel: {weeklyGoal} Einheiten.";
+        await Sync.SaveUserSettingsAsync(current with
+        {
+            SportWeeklyGoal = Math.Clamp(weeklyGoal, 1, 7),
+            SportWeeklyKmGoal = KmChoices.Contains(kmGoal) ? kmGoal : 0,
+            SportWeeklyMinutesGoal = MinuteChoices.Contains(minutesGoal) ? minutesGoal : 0,
+        });
+        message = $"Wochenziel: {weeklyGoal} Einheiten" + (kmGoal > 0 ? $", {kmGoal} km" : string.Empty) + (minutesGoal > 0 ? $", {minutesGoal} min" : string.Empty) + ".";
     }
 
     private async Task SyncNowAsync()

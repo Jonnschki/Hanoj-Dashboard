@@ -28,8 +28,19 @@
             <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="@week.Goal" aria-valuenow="@week.Sessions">
                 <span style="width: @(Math.Min(100, week.Sessions * 100 / week.Goal))%"></span>
             </div>
+            @if (targets is { HasKmGoal: true } t1)
+            {
+                <div class="goal"><strong>@t1.DistanceKm.ToString("0.0", De) / @t1.KmGoal km</strong></div>
+                <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="@t1.KmGoal" aria-valuenow="@((int)t1.DistanceKm)"><span style="width: @(t1.KmPercent)%"></span></div>
+            }
+            @if (targets is { HasMinutesGoal: true } t2)
+            {
+                <div class="goal"><strong>@Hours(t2.MovingTime) / @Hours(TimeSpan.FromMinutes(t2.MinutesGoal))</strong></div>
+                <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="@t2.MinutesGoal" aria-valuenow="@((int)t2.MovingTime.TotalMinutes)"><span style="width: @(t2.MinutesPercent)%"></span></div>
+            }
             <p class="muted small">
                 @(week.StreakWeeks > 0 ? $"Serie: {week.StreakWeeks} {(week.StreakWeeks == 1 ? "Woche" : "Wochen")} in Folge mit erreichtem Ziel." : "Noch keine Serie – Ziel diese Woche erreichen.")
+                @(bestStreak > 0 ? $"Beste Serie: {bestStreak} {(bestStreak == 1 ? "Woche" : "Wochen")}." : string.Empty)
                 Wochenziel unter <a href="einstellungen">Einstellungen</a>.
             </p>
         </Tile>
@@ -73,6 +84,20 @@
             }
         </Tile>
 
+        <Tile Title="Verlauf · 12 Wochen">
+            <p class="muted small">Kilometer je Woche (alle Einheiten)</p>
+            <div class="bars">
+                @foreach (var d in distance)
+                {
+                    <div class="bar" title="@($"Woche ab {d.WeekStart:dd.MM.}: {d.Sessions} Einheiten, {d.DistanceKm.ToString("0.0", De)} km, {Hours(d.MovingTime)}")">
+                        <span class="bar-fill" style="height: @(maxDistance > 0 ? Math.Max(2, (int)(d.DistanceKm * 100 / maxDistance)) : 2)%"></span>
+                        <span class="bar-label">@d.WeekStart.ToString("dd.MM.", De)</span>
+                    </div>
+                }
+            </div>
+            <p class="muted small">Ø @((distance.Sum(d => d.DistanceKm) / Math.Max(1, distance.Count)).ToString("0.0", De)) km und @Hours(TimeSpan.FromTicks(distance.Sum(d => d.MovingTime.Ticks) / Math.Max(1, distance.Count))) pro Woche</p>
+        </Tile>
+
         <Tile Title="Krafttraining">
             @if (volume.All(v => v.Sessions == 0))
             {
@@ -91,6 +116,24 @@
                     }
                 </div>
                 <p class="muted small">Diese Woche: @volume[^1].Sessions Einheiten · @volume[^1].WorkingSets Sätze · @volume[^1].VolumeKg.ToString("#,0", De) kg</p>
+            }
+
+            @if (exercises.Count > 0)
+            {
+                <strong class="block">Fortschritt je Übung</strong>
+                <select class="input" aria-label="Übung" @bind="exercise">
+                    @foreach (var name in exercises)
+                    {
+                        <option value="@name">@name</option>
+                    }
+                </select>
+                var history = SportAnalysis.ExerciseHistory(all, exercise);
+                <LineChart Points="@history.Select(p => (p.StartUtc.ToLocalTime().ToString("dd.MM.", De), p.EstimatedOneRepMax)).ToList()" Unit="kg 1RM" Label="@($"Geschätztes 1RM {exercise}")" />
+                @if (history.Count >= 2)
+                {
+                    var delta = history[^1].EstimatedOneRepMax - history[0].EstimatedOneRepMax;
+                    <p class="muted small">@history.Count Einheiten · @(delta >= 0 ? "+" : "−")@Math.Abs(delta).ToString("0.#", De) kg geschätztes 1RM seit @history[0].StartUtc.ToLocalTime().ToString("dd.MM.yy", De) · zuletzt @history[^1].WeightKg.ToString("0.#", De) kg × @history[^1].Reps</p>
+                }
             }
 
             @if (records.Count > 0)
@@ -167,6 +210,12 @@
     private WeekProgress? week;
     private IReadOnlyList<WeeklyVolume> volume = [];
     private IReadOnlyList<PersonalRecord> records = [];
+    private IReadOnlyList<WeeklyDistance> distance = [];
+    private double maxDistance;
+    private WeekTargets? targets;
+    private int bestStreak;
+    private IReadOnlyList<string> exercises = [];
+    private string exercise = string.Empty;
     private double maxVolume;
     private int periodIndex = 1;
     private bool showAllRecords;
@@ -201,8 +250,15 @@
         }
 
         all = result.Value;
-        var goal = (await Sync.GetUserSettingsAsync()).SportWeeklyGoal;
+        var settings = await Sync.GetUserSettingsAsync();
+        var goal = settings.SportWeeklyGoal;
         week = SportAnalysis.Week(all, now, Clock.LocalTimeZone, goal);
+        targets = SportAnalysis.Targets(all, now, Clock.LocalTimeZone, settings.SportWeeklyKmGoal, settings.SportWeeklyMinutesGoal);
+        bestStreak = SportAnalysis.BestStreakWeeks(all, Clock.LocalTimeZone, goal);
+        distance = SportAnalysis.Distance(all, now, Clock.LocalTimeZone);
+        maxDistance = distance.Count > 0 ? distance.Max(d => d.DistanceKm) : 0;
+        exercises = SportAnalysis.ExerciseNames(all);
+        exercise = exercises.FirstOrDefault() ?? string.Empty;
         volume = SportAnalysis.StrengthVolume(all, now, Clock.LocalTimeZone);
         maxVolume = volume.Count > 0 ? volume.Max(v => v.VolumeKg) : 0;
         records = SportAnalysis.PersonalRecords(all);

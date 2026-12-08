@@ -1,0 +1,42 @@
+@* Einfaches Liniendiagramm (SVG, ohne Bibliothek): Punkte mit Beschriftung, Werte von min bis max skaliert. *@
+@if (Points.Count > 0)
+{
+    var min = Points.Min(p => p.Value);
+    var max = Points.Max(p => p.Value);
+    var span = max - min < 0.001 ? 1 : max - min;
+    double X(int i) => Points.Count == 1 ? Width / 2 : Pad + (i * (Width - (2 * Pad)) / (Points.Count - 1));
+    double Y(double v) => Height - Pad - ((v - min) / span * (Height - (2 * Pad)));
+    var line = string.Join(" ", Points.Select((p, i) => $"{F(X(i))},{F(Y(p.Value))}"));
+
+    <figure class="line-chart">
+        <svg viewBox="0 0 @F(Width) @F(Height)" role="img" aria-label="@Label">
+            <line x1="@F(Pad)" x2="@F(Width - Pad)" y1="@F(Y(max))" y2="@F(Y(max))" class="grid" />
+            <line x1="@F(Pad)" x2="@F(Width - Pad)" y1="@F(Y(min))" y2="@F(Y(min))" class="grid" />
+            <polyline points="@line" class="line" />
+            @for (var i = 0; i < Points.Count; i++)
+            {
+                <circle cx="@F(X(i))" cy="@F(Y(Points[i].Value))" r="3.5" class="dot"><title>@Points[i].Label: @Points[i].Value.ToString("0.#", De) @Unit</title></circle>
+            }
+        </svg>
+        <figcaption class="muted small">
+            <span>@Points[0].Label</span>
+            <span>@min.ToString("0.#", De)–@max.ToString("0.#", De) @Unit</span>
+            <span>@Points[^1].Label</span>
+        </figcaption>
+    </figure>
+}
+
+@code {
+    private const double Width = 320;
+    private const double Height = 120;
+    private const double Pad = 8;
+    private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
+
+    [Parameter] public IReadOnlyList<(string Label, double Value)> Points { get; set; } = [];
+
+    [Parameter] public string Unit { get; set; } = string.Empty;
+
+    [Parameter] public string Label { get; set; } = "Verlauf";
+
+    private static string F(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+}
