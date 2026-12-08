@@ -640,3 +640,24 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 .line-chart .grid { stroke: var(--separator); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
 .line-chart figcaption { display: flex; justify-content: space-between; gap: 8px; }
 .review-day { margin-top: 10px; }
+
+/* Finanzen */
+.fin-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.fin-stat { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--fill); }
+.fin-stat strong { font-size: 22px; letter-spacing: -0.01em; }
+.fin-row { display: flex; align-items: center; gap: 12px; }
+.fin-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.fin-num { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; white-space: nowrap; }
+.fin-cat { width: auto; padding-top: 4px; padding-bottom: 4px; font-size: 13px; }
+.fin-form { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 6px; }
+.fin-form .input { flex: 1 1 140px; width: auto; }
+.fin-label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 160px; font-size: 13px; color: var(--muted); }
+.fin-month { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 12px; }
+.fin-month strong { min-width: 150px; text-align: center; }
+.fin-details summary { cursor: pointer; font-weight: 600; margin: 8px 0; }
+.fin-table { border-collapse: collapse; font-size: 12px; min-width: 100%; }
+.fin-table th, .fin-table td { padding: 4px 8px; border-bottom: 0.5px solid var(--separator); text-align: left; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.table-scroll { overflow-x: auto; margin: 12px 0; }
+.fin-stat .up, .fin-row .up, .fin-stats .up { color: var(--positive); }
+.fin-stat .down, .fin-row .down, .fin-stats .down, .fin-stat strong.down { color: var(--negative); }
+.progress.over span { background: var(--negative); }

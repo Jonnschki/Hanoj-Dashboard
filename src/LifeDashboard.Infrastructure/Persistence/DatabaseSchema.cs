@@ -86,6 +86,30 @@ public static class DatabaseSchema
             """,
             "CREATE INDEX IX_Todo_Due ON Todo (DoneUtcTicks, DueDate)",
         ],
+
+        // Version 4: Finanzen. Depot-Positionen und Bankbuchungen (Beträge als Text, damit decimal exakt bleibt).
+        [
+            """
+            CREATE TABLE Holding (
+                Id               TEXT    PRIMARY KEY,
+                Symbol           TEXT    NOT NULL,
+                Name             TEXT    NULL,
+                Quantity         TEXT    NOT NULL,
+                BuyPrice         TEXT    NOT NULL,
+                CreatedUtcTicks  INTEGER NOT NULL
+            )
+            """,
+            """
+            CREATE TABLE BankTransaction (
+                Id        TEXT PRIMARY KEY,
+                Date      TEXT NOT NULL,
+                Amount    TEXT NOT NULL,
+                Text      TEXT NOT NULL,
+                Category  TEXT NOT NULL
+            )
+            """,
+            "CREATE INDEX IX_BankTransaction_Date ON BankTransaction (Date)",
+        ],
     ];
 
     /// <summary>Aktuelle Zielversion.</summary>

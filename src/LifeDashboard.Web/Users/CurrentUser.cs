@@ -97,6 +97,7 @@ public sealed class CurrentUser(IHttpContextAccessor http, AuthenticationStatePr
         Forward<StravaCredentialStore>(services);
         Forward<SqliteActivityStore>(services);
         Forward<SqliteTodoStore>(services);
+        Forward<SqliteFinanceStore>(services);
         Forward<LifeDashboard.Core.Weather.IWeatherProvider>(services);
     }
 

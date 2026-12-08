@@ -117,6 +117,15 @@ public sealed record UserSettings
     /// <summary>Eigene Watchlist. Leer = Watchlist aus appsettings.json verwenden.</summary>
     public IReadOnlyList<string> Watchlist { get; init; } = [];
 
+    /// <summary>Eigene Kategorie-Regeln fürs Budget (gehen den eingebauten Stichwörtern vor).</summary>
+    public IReadOnlyList<Finance.CategoryRule> BudgetRules { get; init; } = [];
+
+    /// <summary>Monatsbudget je Kategorie.</summary>
+    public IReadOnlyList<Finance.BudgetLimit> BudgetLimits { get; init; } = [];
+
+    /// <summary>Zuletzt verwendete Spaltenzuordnung für den CSV-Import der Bank (null = jedes Mal raten).</summary>
+    public Finance.CsvMapping? BankCsvMapping { get; init; }
+
     /// <summary>Ort für das Wetter (Dashboard, Digest). Null = kein Wetter.</summary>
     public Weather.WeatherPlace? WeatherPlace { get; init; }
 

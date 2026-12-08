@@ -1,0 +1,544 @@
+@page "/finanzen"
+@using System.Globalization
+@using System.Text
+@using LifeDashboard.Core.Finance
+@using LifeDashboard.Infrastructure.Persistence
+@inject SqliteFinanceStore Store
+@inject SyncCoordinator Sync
+@inject IMarketDataProvider Markets
+@inject IClock Clock
+
+<PageTitle>Finanzen · Life Dashboard</PageTitle>
+
+<div class="page narrow">
+    <h1 class="page-title">Finanzen</h1>
+    <p class="muted">Depot mit aktuellen Kursen und Monatsbudget aus dem CSV-Export der Bank. Alles bleibt in deiner Datenbank am Server; es gibt keine Verbindung zur Bank.</p>
+
+    <Tile Title="Depot">
+        @if (totals.Count > 0)
+        {
+            <div class="fin-stats">
+                @foreach (var t in totals)
+                {
+                    <div class="fin-stat">
+                        <span class="muted small">Wert @t.Currency</span>
+                        <strong>@Money(t.Value, t.Currency)</strong>
+                        <span class="small @Css(t.Gain)">@Signed(t.Gain) (@Percent(t.GainPercent)) gesamt</span>
+                        <span class="small @Css(t.DayChange)">@Signed(t.DayChange) (@Percent(t.DayChangePercent)) heute</span>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (positions.Count > 0)
+        {
+            <ul class="list fin-list">
+                @foreach (var p in positions)
+                {
+                    <li class="fin-row">
+                        <span class="fin-main">
+                            <strong>@p.Holding.Symbol</strong>
+                            <span class="muted small">@(p.Holding.Name ?? p.Quote?.Name) · @Number(p.Holding.Quantity) Stk. à @Number(p.Holding.BuyPrice)</span>
+                        </span>
+                        <span class="fin-num">
+                            @if (p.Value is { } value)
+                            {
+                                <strong>@Money(value, p.Currency)</strong>
+                                <span class="small @Css(p.Gain)">@Signed(p.Gain) · @Percent(p.GainPercent)</span>
+                            }
+                            else
+                            {
+                                <span class="muted small">kein Kurs</span>
+                            }
+                        </span>
+                        <button class="icon-button" title="Position löschen" aria-label="Position @p.Holding.Symbol löschen" @onclick="() => DeleteHoldingAsync(p.Holding)">✕</button>
+                    </li>
+                }
+            </ul>
+            <p class="muted small">@quoteSource</p>
+        }
+        else if (loaded)
+        {
+            <p class="muted">Noch keine Positionen.</p>
+        }
+
+        <form class="fin-form" @onsubmit="AddHoldingAsync">
+            <input class="input" placeholder="Symbol, z. B. VWCE.DE" maxlength="@Holding.MaxSymbolLength" @bind="newSymbol" aria-label="Symbol" />
+            <input class="input" type="number" step="any" min="0" placeholder="Stück" @bind="newQuantity" aria-label="Stückzahl" />
+            <input class="input" type="number" step="any" min="0" placeholder="Einstandspreis" @bind="newPrice" aria-label="Einstandspreis je Stück" />
+            <input class="input" placeholder="Name (optional)" maxlength="60" @bind="newName" aria-label="Name" />
+            <button class="btn btn-primary" type="submit" disabled="@busy">Hinzufügen</button>
+        </form>
+        <p class="muted small">Symbole wie in der Watchlist (Yahoo-Schreibweise, z. B. AAPL, VWCE.DE, EUNL.DE). Werte je Währung, ohne Umrechnung.</p>
+        @if (!string.IsNullOrEmpty(holdingMessage))
+        {
+            <p class="notice @(holdingError ? "notice-error" : "")" role="status">@holdingMessage</p>
+        }
+    </Tile>
+
+    <Tile Title="Budget">
+        <div class="fin-month">
+            <button class="btn btn-secondary btn-small" aria-label="Vormonat" @onclick="() => MoveMonthAsync(-1)">‹</button>
+            <strong>@MonthName(year, month)</strong>
+            <button class="btn btn-secondary btn-small" aria-label="Nächster Monat" @onclick="() => MoveMonthAsync(1)">›</button>
+        </div>
+
+        @if (budget is not null)
+        {
+            <div class="fin-stats">
+                <div class="fin-stat"><span class="muted small">Einnahmen</span><strong class="up">@Money(budget.Income)</strong></div>
+                <div class="fin-stat"><span class="muted small">Ausgaben</span><strong>@Money(budget.Expenses)</strong></div>
+                <div class="fin-stat"><span class="muted small">Saldo</span><strong class="@Css(budget.Balance)">@Signed(budget.Balance)</strong></div>
+            </div>
+
+            @if (budget.Categories.Count > 0)
+            {
+                <ul class="list fin-cats">
+                    @foreach (var c in budget.Categories)
+                    {
+                        <li>
+                            <div class="row-action">
+                                <span>@c.Category</span>
+                                <span class="small @(c.Over ? "error" : "muted")">@Money(c.Spent)@(c.Limit is { } l ? $" von {Money(l)}" : string.Empty)</span>
+                            </div>
+                            @if (c.Percent is { } pct)
+                            {
+                                <div class="progress @(c.Over ? "over" : "")" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Math.Min(100, pct)">
+                                    <span style="width: @Math.Min(100, pct)%"></span>
+                                </div>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+
+            @if (budget.Transactions.Count > 0)
+            {
+                <details class="fin-details">
+                    <summary>Buchungen · @budget.Transactions.Count</summary>
+                    <ul class="list fin-list">
+                        @foreach (var t in budget.Transactions)
+                        {
+                            <li class="fin-row">
+                                <span class="fin-main">
+                                    <span>@t.Text</span>
+                                    <span class="muted small">@t.Date.ToString("dd.MM.", De)</span>
+                                </span>
+                                <span class="fin-num">
+                                    <strong class="@Css(t.Amount)">@Signed(t.Amount)</strong>
+                                    <select class="input fin-cat" aria-label="Kategorie" value="@t.Category" @onchange="e => SetCategoryAsync(t, e.Value?.ToString())">
+                                        @foreach (var name in Categories.All)
+                                        {
+                                            <option value="@name">@name</option>
+                                        }
+                                    </select>
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                </details>
+            }
+            else
+            {
+                <p class="muted">Keine Buchungen in diesem Monat. CSV-Export der Bank unten importieren.</p>
+            }
+        }
+    </Tile>
+
+    <Tile Title="Kategorien & Limits">
+        <form class="fin-form" @onsubmit="AddRuleAsync">
+            <input class="input" placeholder="Text enthält, z. B. billa" maxlength="40" @bind="ruleKeyword" aria-label="Stichwort" />
+            @CategorySelect(ruleCategory, v => ruleCategory = v, "Kategorie für das Stichwort")
+            <button class="btn btn-secondary" type="submit">Regel merken</button>
+        </form>
+        @if (rules.Count > 0)
+        {
+            <div class="chips">
+                @foreach (var r in rules)
+                {
+                    <button type="button" class="chip" title="Regel entfernen" @onclick="() => RemoveRuleAsync(r)">„@r.Keyword“ → @r.Category ✕</button>
+                }
+            </div>
+        }
+        <p class="muted small">Eigene Regeln gehen den eingebauten Stichwörtern vor und werden sofort auf alle Buchungen angewendet.</p>
+
+        <form class="fin-form" @onsubmit="SetLimitAsync">
+            @CategorySelect(limitCategory, v => limitCategory = v, "Kategorie für das Limit")
+            <input class="input" type="number" step="10" min="0" placeholder="€ pro Monat" @bind="limitAmount" aria-label="Monatslimit in Euro" />
+            <button class="btn btn-secondary" type="submit">Limit setzen</button>
+        </form>
+        @if (limits.Count > 0)
+        {
+            <div class="chips">
+                @foreach (var l in limits)
+                {
+                    <button type="button" class="chip" title="Limit entfernen" @onclick="() => RemoveLimitAsync(l)">@l.Category: @Money(l.MonthlyLimit) ✕</button>
+                }
+            </div>
+        }
+        @if (!string.IsNullOrEmpty(settingsMessage))
+        {
+            <p class="notice notice-error" role="status">@settingsMessage</p>
+        }
+    </Tile>
+
+    <Tile Title="CSV-Import">
+        <p class="muted small">Umsätze im Online-Banking als CSV exportieren (George, Raiffeisen, Bank Austria, N26 …) und hier hochladen. Doppelte Buchungen werden erkannt, ein erneuter Import ist also unproblematisch.</p>
+        <InputFile class="input" accept=".csv,text/csv" OnChange="ReadFileAsync" aria-label="CSV-Datei" />
+
+        @if (preview is not null && mapping is not null)
+        {
+            <div class="table-scroll">
+                <table class="fin-table">
+                    <thead><tr>@foreach (var h in preview.Header) { <th>@h</th> }</tr></thead>
+                    <tbody>
+                        @foreach (var row in preview.Rows)
+                        {
+                            <tr>@foreach (var cell in row) { <td>@cell</td> }</tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="fin-form">
+                <label class="fin-label">Datum @ColumnSelect(mapping.DateColumn, v => mapping = mapping with { DateColumn = v }, false)</label>
+                <label class="fin-label">Betrag @ColumnSelect(mapping.AmountColumn, v => mapping = mapping with { AmountColumn = v }, false)</label>
+                <label class="fin-label">Text @ColumnSelect(TextColumn(0), v => SetTextColumn(0, v), false)</label>
+                <label class="fin-label">Text 2 @ColumnSelect(TextColumn(1), v => SetTextColumn(1, v), true)</label>
+            </div>
+            <button class="btn btn-primary" disabled="@busy" @onclick="ImportAsync">Importieren</button>
+        }
+
+        @if (!string.IsNullOrEmpty(importMessage))
+        {
+            <p class="notice @(importError ? "notice-error" : "")" role="status">@importMessage</p>
+        }
+
+        @if (months.Count > 0)
+        {
+            <p class="muted small">
+                @if (confirmClear)
+                {
+                    <span>Alle Bankbuchungen löschen? Depot, Regeln und Limits bleiben.</span>
+                    <button class="btn btn-secondary btn-small" @onclick="ClearAsync">Ja, löschen</button>
+                    <button class="btn btn-secondary btn-small" @onclick="() => confirmClear = false">Abbrechen</button>
+                }
+                else
+                {
+                    <button class="link-button" @onclick="() => confirmClear = true">Alle Buchungen löschen</button>
+                }
+            </p>
+        }
+    </Tile>
+</div>
+
+@code {
+    private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
+
+    private bool loaded;
+    private bool busy;
+    private IReadOnlyList<HoldingValue> positions = [];
+    private IReadOnlyList<PortfolioTotal> totals = [];
+    private string? quoteSource;
+    private string newSymbol = string.Empty;
+    private decimal? newQuantity;
+    private decimal? newPrice;
+    private string? newName;
+    private string? holdingMessage;
+    private bool holdingError;
+
+    private int year;
+    private int month;
+    private BudgetMonth? budget;
+    private IReadOnlyList<(int Year, int Month)> months = [];
+    private IReadOnlyList<CategoryRule> rules = [];
+    private IReadOnlyList<BudgetLimit> limits = [];
+    private string ruleKeyword = string.Empty;
+    private string ruleCategory = Categories.All[0];
+    private string limitCategory = Categories.All[0];
+    private decimal? limitAmount;
+    private string? settingsMessage;
+
+    private string? csvContent;
+    private CsvPreview? preview;
+    private CsvMapping? mapping;
+    private string? importMessage;
+    private bool importError;
+    private bool confirmClear;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Clock.UtcNow, Clock.LocalTimeZone).Date);
+        (year, month) = (today.Year, today.Month);
+        var settings = await Sync.GetUserSettingsAsync();
+        (rules, limits) = (settings.BudgetRules, settings.BudgetLimits);
+        months = await Store.GetMonthsAsync();
+        if (months.Count > 0 && !months.Contains((year, month)))
+        {
+            (year, month) = months[0]; // neuester Monat mit Buchungen statt leerem aktuellen Monat
+        }
+
+        await LoadBudgetAsync();
+        loaded = true;
+        await LoadPortfolioAsync();
+    }
+
+    private async Task LoadPortfolioAsync()
+    {
+        var holdings = await Store.GetHoldingsAsync();
+        IReadOnlyList<MarketQuote> quotes = [];
+        if (holdings.Count > 0)
+        {
+            var result = await Markets.GetQuotesAsync(holdings.Select(h => h.Symbol).Distinct().ToList());
+            quotes = result.IsSuccess ? result.Value : [];
+            quoteSource = result.IsSuccess ? $"Kurse: {Markets.Name}" : $"Kurse nicht verfügbar: {result.Error.Message}";
+        }
+
+        (positions, totals) = Portfolio.Evaluate(holdings, quotes);
+    }
+
+    private async Task LoadBudgetAsync()
+    {
+        var first = new DateOnly(year, month, 1);
+        var transactions = await Store.GetTransactionsAsync(first, first.AddMonths(1).AddDays(-1));
+        budget = BudgetMonth.For(transactions, year, month, limits);
+    }
+
+    private async Task MoveMonthAsync(int delta)
+    {
+        var moved = new DateOnly(year, month, 1).AddMonths(delta);
+        (year, month) = (moved.Year, moved.Month);
+        await LoadBudgetAsync();
+    }
+
+    private async Task AddHoldingAsync()
+    {
+        busy = true;
+        try
+        {
+            var created = Holding.Create(newSymbol, newName, newQuantity ?? 0, newPrice ?? -1, Clock.UtcNow);
+            if (created.IsFailure)
+            {
+                (holdingMessage, holdingError) = (created.Error.Message, true);
+                return;
+            }
+
+            var check = await Markets.GetQuotesAsync([created.Value.Symbol]);
+            if (check.IsSuccess && check.Value.Count == 0)
+            {
+                (holdingMessage, holdingError) = ($"Zum Symbol {created.Value.Symbol} gibt es keinen Kurs. Schreibweise prüfen (z. B. VWCE.DE statt VWCE).", true);
+                return;
+            }
+
+            await Store.SaveHoldingAsync(created.Value);
+            (holdingMessage, holdingError) = (check.IsSuccess ? null : "Gespeichert; der Kurs ist gerade nicht abrufbar.", false);
+            (newSymbol, newName, newQuantity, newPrice) = (string.Empty, null, null, null);
+            await LoadPortfolioAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteHoldingAsync(Holding holding)
+    {
+        await Store.DeleteHoldingAsync(holding.Id);
+        await LoadPortfolioAsync();
+    }
+
+    private async Task SetCategoryAsync(BankTransaction transaction, string? category)
+    {
+        if (category is null || !Categories.All.Contains(category))
+        {
+            return;
+        }
+
+        await Store.SetCategoryAsync(transaction.Id, category);
+        await LoadBudgetAsync();
+    }
+
+    private async Task AddRuleAsync()
+    {
+        var keyword = ruleKeyword.Trim();
+        if (keyword.Length < 2 || !Categories.All.Contains(ruleCategory))
+        {
+            settingsMessage = "Bitte ein Stichwort mit mindestens 2 Zeichen angeben.";
+            return;
+        }
+
+        var rule = new CategoryRule(keyword.ToLowerInvariant(), ruleCategory);
+        var settings = await Sync.GetUserSettingsAsync();
+        var updated = settings.BudgetRules.Where(r => !string.Equals(r.Keyword, rule.Keyword, StringComparison.OrdinalIgnoreCase)).Append(rule).Take(200).ToList();
+        await Sync.SaveUserSettingsAsync(settings with { BudgetRules = updated });
+        rules = updated;
+        await Store.ApplyRuleAsync(rule);
+        (ruleKeyword, settingsMessage) = (string.Empty, null);
+        await LoadBudgetAsync();
+    }
+
+    private async Task RemoveRuleAsync(CategoryRule rule)
+    {
+        var settings = await Sync.GetUserSettingsAsync();
+        rules = settings.BudgetRules.Where(r => r != rule).ToList();
+        await Sync.SaveUserSettingsAsync(settings with { BudgetRules = rules });
+    }
+
+    private async Task SetLimitAsync()
+    {
+        if (limitAmount is not (> 0 and < 1_000_000) || !Categories.All.Contains(limitCategory))
+        {
+            settingsMessage = "Bitte einen Betrag größer als 0 angeben.";
+            return;
+        }
+
+        var settings = await Sync.GetUserSettingsAsync();
+        limits = settings.BudgetLimits.Where(l => l.Category != limitCategory).Append(new BudgetLimit(limitCategory, Math.Round(limitAmount.Value, 2))).ToList();
+        await Sync.SaveUserSettingsAsync(settings with { BudgetLimits = limits });
+        (limitAmount, settingsMessage) = (null, null);
+        await LoadBudgetAsync();
+    }
+
+    private async Task RemoveLimitAsync(BudgetLimit limit)
+    {
+        var settings = await Sync.GetUserSettingsAsync();
+        limits = settings.BudgetLimits.Where(l => l.Category != limit.Category).ToList();
+        await Sync.SaveUserSettingsAsync(settings with { BudgetLimits = limits });
+        await LoadBudgetAsync();
+    }
+
+    private async Task ReadFileAsync(InputFileChangeEventArgs e)
+    {
+        (preview, mapping, importMessage, importError) = (null, null, null, false);
+        if (e.File.Size > BankCsv.MaxBytes)
+        {
+            (importMessage, importError) = ("Die Datei ist größer als 2 MB. Bitte einen kürzeren Zeitraum exportieren.", true);
+            return;
+        }
+
+        using var buffer = new MemoryStream();
+        await using (var stream = e.File.OpenReadStream(BankCsv.MaxBytes))
+        {
+            await stream.CopyToAsync(buffer);
+        }
+
+        csvContent = Decode(buffer.ToArray());
+        var result = BankCsv.Preview(csvContent);
+        if (result.IsFailure)
+        {
+            (importMessage, importError) = (result.Error.Message, true);
+            return;
+        }
+
+        preview = result.Value;
+        var saved = (await Sync.GetUserSettingsAsync()).BankCsvMapping;
+        var columns = preview.Header.Count;
+        mapping = saved is not null && saved.Delimiter == preview.Guess.Delimiter && saved.DateColumn < columns && saved.AmountColumn < columns && saved.TextColumns.All(i => i < columns)
+            ? saved
+            : preview.Guess;
+    }
+
+    private async Task ImportAsync()
+    {
+        if (csvContent is null || mapping is null)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var parsed = BankCsv.Parse(csvContent, mapping, rules);
+            if (parsed.Transactions.Count == 0)
+            {
+                (importMessage, importError) = ($"Keine Buchung erkannt ({parsed.Skipped} Zeilen passten nicht). Bitte Spalten für Datum und Betrag prüfen.", true);
+                return;
+            }
+
+            var added = await Store.ImportAsync(parsed.Transactions);
+            var settings = await Sync.GetUserSettingsAsync();
+            await Sync.SaveUserSettingsAsync(settings with { BankCsvMapping = mapping });
+            var known = parsed.Transactions.Count - added;
+            (importMessage, importError) = ($"{added} neue Buchungen übernommen{(known > 0 ? $", {known} schon vorhanden" : string.Empty)}{(parsed.Skipped > 0 ? $", {parsed.Skipped} Zeilen übersprungen" : string.Empty)}.", false);
+            (preview, csvContent) = (null, null);
+            months = await Store.GetMonthsAsync();
+            var newest = parsed.Transactions.Max(t => t.Date);
+            (year, month) = (newest.Year, newest.Month);
+            await LoadBudgetAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ClearAsync()
+    {
+        var removed = await Store.ClearTransactionsAsync();
+        (confirmClear, importMessage, importError) = (false, $"{removed} Buchungen gelöscht.", false);
+        months = [];
+        await LoadBudgetAsync();
+    }
+
+    private int TextColumn(int index) => mapping is not null && index < mapping.TextColumns.Count ? mapping.TextColumns[index] : -1;
+
+    private void SetTextColumn(int index, int value)
+    {
+        var first = index == 0 ? value : TextColumn(0);
+        var second = index == 1 ? value : TextColumn(1);
+        mapping = mapping! with { TextColumns = new[] { first, second }.Where(i => i >= 0).Distinct().ToList() };
+    }
+
+    /// <summary>UTF-8, sonst Windows-1252/Latin-1 (viele Banken exportieren noch so).</summary>
+    private static string Decode(byte[] bytes)
+    {
+        try
+        {
+            return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes);
+        }
+        catch (DecoderFallbackException)
+        {
+            return Encoding.Latin1.GetString(bytes);
+        }
+    }
+
+    private RenderFragment CategorySelect(string value, Action<string> set, string label) => __builder =>
+    {
+        <select class="input" aria-label="@label" value="@value" @onchange="e => set(e.Value?.ToString() ?? value)">
+            @foreach (var name in Categories.All)
+            {
+                <option value="@name">@name</option>
+            }
+        </select>
+    };
+
+    private RenderFragment ColumnSelect(int value, Action<int> set, bool optional) => __builder =>
+    {
+        <select class="input" value="@value" @onchange="e => set(int.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, out var i) ? i : -1)">
+            @if (optional)
+            {
+                <option value="-1">–</option>
+            }
+            @for (var i = 0; i < preview!.Header.Count; i++)
+            {
+                <option value="@i">@(string.IsNullOrWhiteSpace(preview.Header[i]) ? $"Spalte {i + 1}" : preview.Header[i])</option>
+            }
+        </select>
+    };
+
+    private static string MonthName(int y, int m) => new DateTime(y, m, 1).ToString("MMMM yyyy", De);
+
+    private static string Number(decimal value) => value.ToString("#,0.####", De);
+
+    private static string Money(decimal value, string currency = "EUR")
+        => value.ToString("#,0.00", De) + " " + (currency is "EUR" or "" ? "€" : currency);
+
+    private static string Signed(decimal value) => (value > 0 ? "+" : value < 0 ? "−" : string.Empty) + Math.Abs(value).ToString("#,0.00", De);
+
+    private static string Signed(decimal? value) => value is { } v ? Signed(v) : "–";
+
+    private static string Percent(decimal? value) => value is { } v ? (v > 0 ? "+" : v < 0 ? "−" : string.Empty) + Math.Abs(v).ToString("0.0", De) + " %" : "–";
+
+    private static string Css(decimal value) => value > 0 ? "up" : value < 0 ? "down" : string.Empty;
+
+    private static string Css(decimal? value) => value is { } v ? Css(v) : string.Empty;
+}
