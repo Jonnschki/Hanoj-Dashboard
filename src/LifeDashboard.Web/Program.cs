@@ -43,6 +43,7 @@ var dataDirectory = Path.GetFullPath(string.IsNullOrWhiteSpace(web.DataDirectory
 Directory.CreateDirectory(dataDirectory);
 
 builder.Services.Configure<WebOptions>(builder.Configuration.GetSection(WebOptions.Section));
+builder.Services.Configure<MailOptions>(builder.Configuration.GetSection(MailOptions.Section));
 builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection(AuthOptions.Section));
 
 // Schlüssel für Login-Cookies, OAuth-Zwischenstand und den Token-Speicher. Liegen im Datenordner (Volume),
@@ -74,7 +75,7 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<DigestPushService>
 builder.Services.AddHostedService<StravaSyncService>();
 builder.Services.AddSingleton(SportAccess.FromServices); // Sport bleibt gesperrt, bis Strava angebunden ist
 
-// E-Mail-Bot: eigenes Bot-Postfach (SMTP), Empfänger erst nach Bestätigung
+// E-Mail-Bot: Bot-Postfach aus der .env (MailOptions), Empfänger erst nach Bestätigung
 builder.Services.AddSingleton<MailStore>();
 builder.Services.AddSingleton<IMailTransport, SmtpMailTransport>();
 builder.Services.AddSingleton<MailService>();

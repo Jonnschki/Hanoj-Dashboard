@@ -64,6 +64,7 @@ public sealed class DigestPushTests : IDisposable
                 services.AddSingleton<INewsProvider>(new FakeNews(items));
                 services.AddHttpClient<WebPushSender>().ConfigurePrimaryHttpMessageHandler(() => pushes);
                 services.Replace(ServiceDescriptor.Singleton<IMailTransport>(mails));
+                MailTests.UseBotMailbox(services);
             },
         };
     }
@@ -128,7 +129,6 @@ public sealed class DigestPushTests : IDisposable
         var (service, clock, phone) = await ArrangeAsync(s => s with { DigestTimes = [Slot], DigestPushEnabled = false, DigestMailEnabled = true, DigestSources = ["Bloomberg"], DigestHeadlineCount = 1 });
         using var _ = phone;
         var store = factory.Services.GetRequiredService<MailStore>();
-        await store.SaveSmtpAsync("smtp.gmail.com", 587, "bot@example.com", "app-passwort", null);
         var token = (await store.StartConfirmationAsync("ich@example.at")).Value;
 
         (await service.RunOnceAsync(CancellationToken.None)).Should().BeNull("Adresse noch nicht bestätigt");

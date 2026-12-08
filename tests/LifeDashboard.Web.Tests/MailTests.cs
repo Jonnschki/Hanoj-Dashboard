@@ -30,7 +30,7 @@ internal sealed class RecordingMailTransport : IMailTransport
             throw Fail;
         }
 
-        Sent.Add(new SentMail(message.Subject, message.From.Mailboxes.Single().Address, message.To.Mailboxes.Single().Address, message.TextBody, message.HtmlBody));
+        Sent.Add(new SentMail(message.Subject ?? string.Empty, message.From.Mailboxes.Single().Address, message.To.Mailboxes.Single().Address, message.TextBody ?? string.Empty, message.HtmlBody ?? string.Empty));
         return Task.CompletedTask;
     }
 }
@@ -52,20 +52,29 @@ public sealed partial class MailTests : IDisposable
         factory = new DashboardFactory
         {
             PublicBaseUrl = "https://dashboard.example",
-            TestServices = services => services.Replace(ServiceDescriptor.Singleton<IMailTransport>(transport)),
+            TestServices = services =>
+            {
+                services.Replace(ServiceDescriptor.Singleton<IMailTransport>(transport));
+                UseBotMailbox(services);
+            },
         };
     }
 
     public void Dispose() => factory.Dispose();
 
+    /// <summary>Bot-Postfach wie aus der .env (MAIL_*).</summary>
+    internal static void UseBotMailbox(IServiceCollection services) => services.Configure<MailOptions>(o =>
+    {
+        o.Host = "smtp.gmail.com";
+        o.Port = 587;
+        o.UserName = "bot@example.com";
+        o.Password = "abcd efgh ijkl mnop";
+    });
+
     [GeneratedRegex(@"email/bestaetigen\?token=[A-Za-z0-9_\-]+")]
     private static partial Regex ConfirmLink();
 
-    private async Task<MailService> WithBotMailboxAsync()
-    {
-        (await factory.Services.GetRequiredService<MailStore>().SaveSmtpAsync("smtp.gmail.com", 587, "bot@example.com", "abcd efgh ijkl mnop", null)).IsSuccess.Should().BeTrue();
-        return factory.Services.GetRequiredService<MailService>();
-    }
+    private Task<MailService> WithBotMailboxAsync() => Task.FromResult(factory.Services.GetRequiredService<MailService>());
 
     [Theory]
     [InlineData("ich@example.at", true)]
@@ -78,17 +87,28 @@ public sealed partial class MailTests : IDisposable
     public void Only_plain_addresses_are_accepted(string address, bool valid) => MailStore.IsAddress(address).Should().Be(valid);
 
     [Fact]
-    public async Task Bot_mailbox_is_validated_and_password_is_kept_when_left_empty()
+    public void Bot_mailbox_from_configuration_needs_host_and_address()
     {
-        var store = new MailStore(new InMemorySecureTokenStore(), new FixedClock(DateTimeOffset.UnixEpoch));
+        new MailOptions().ToSettings().Should().BeNull("nicht eingerichtet");
+        new MailOptions { Host = "smtp.gmail.com", UserName = "kein-postfach" }.ToSettings().Should().BeNull();
+        new MailOptions { Host = "smtp.gmail.com", Port = 0, UserName = "bot@example.com" }.ToSettings().Should().BeNull();
 
-        (await store.SaveSmtpAsync("smtp.gmail.com", 587, "kein-postfach", "x", null)).IsFailure.Should().BeTrue();
-        (await store.SaveSmtpAsync("smtp.gmail.com", 587, "bot@example.com", "", null)).IsFailure.Should().BeTrue("ohne gespeichertes Passwort geht es nicht");
-        (await store.SaveSmtpAsync("smtp.gmail.com", 587, "bot@example.com", "abcd efgh ijkl mnop", null)).IsSuccess.Should().BeTrue();
-        (await store.SaveSmtpAsync("smtp.gmail.com", 465, "bot@example.com", "", "Mein Bot")).IsSuccess.Should().BeTrue();
+        new MailOptions { Host = " smtp.gmail.com ", Port = 465, UserName = "bot@example.com", Password = "abcd efgh ijkl mnop", FromName = "Mein Bot" }
+            .ToSettings().Should().Be(new SmtpSettings("smtp.gmail.com", 465, "bot@example.com", "abcdefghijklmnop", "Mein Bot"));
+        new MailOptions { Host = "smtp.gmail.com", UserName = "bot@example.com" }.ToSettings()!.FromName.Should().Be("Life Dashboard");
+    }
 
-        var smtp = await store.GetSmtpAsync();
-        smtp.Should().Be(new SmtpSettings("smtp.gmail.com", 465, "bot@example.com", "abcdefghijklmnop", "Mein Bot"));
+    [Fact]
+    public async Task Without_bot_mailbox_nothing_is_sent_and_the_admin_hint_names_the_env_settings()
+    {
+        using var plain = new DashboardFactory { TestServices = services => services.Replace(ServiceDescriptor.Singleton<IMailTransport>(transport)) };
+        var mail = plain.Services.GetRequiredService<MailService>();
+
+        var result = await mail.SendConfirmationAsync("ich@example.at", new Uri("http://localhost/"));
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Message.Should().Contain("MAIL_HOST");
+        transport.Sent.Should().BeEmpty();
     }
 
     [Fact]
