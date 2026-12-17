@@ -118,6 +118,54 @@ public sealed class GraphCalendarProviderTests
     }
 
     [Fact]
+    public void Own_originals_keep_their_outlook_reminder()
+    {
+        var e = new CalendarEvent(string.Empty, "c", "Friseur", null, null,
+            new TimedSchedule(new DateTimeOffset(2026, 3, 10, 8, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 3, 10, 9, 0, 0, TimeSpan.Zero), "Europe/Vienna"),
+            EventVisibility.Normal, ShowAs.Busy, DateTimeOffset.UnixEpoch);
+
+        var json = GraphCalendarProvider.ToGraph(e);
+
+        json.ContainsKey("isReminderOn").Should().BeFalse();
+        json.ContainsKey("singleValueExtendedProperties").Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("Agenda", "Agenda", true)]
+    [InlineData("Agenda ", " Agenda", true)]
+    [InlineData("", null, true)]
+    [InlineData("Agenda", "Agenda neu", false)]
+    [InlineData("Agenda", null, false)]
+    public void Body_counts_as_unchanged_only_if_notes_equal_the_preview(string preview, string? notes, bool unchanged)
+        => GraphCalendarProvider.BodyUnchanged(preview, notes).Should().Be(unchanged);
+
+    [Fact]
+    public async Task Updating_an_original_with_unchanged_notes_leaves_the_body_alone()
+    {
+        string? sentBody = null;
+        var handler = new RoutingHandler()
+            .On("bodyPreview", HttpStatusCode.OK, """{"bodyPreview":"Lange Agenda mit Teams-Link …"}""")
+            .On("me/events/e1", req =>
+            {
+                sentBody = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"id":"e1","lastModifiedDateTime":"2026-03-02T12:00:00Z"}""") };
+            });
+        var provider = new GraphCalendarProvider(new HttpClient(handler), new FakeTokens());
+        var calendar = new CalendarInfo("Microsoft:microsoft:AAA=", "microsoft", ProviderKind.Microsoft, "Kalender", CalendarOwnership.Own, CalendarCategory.Work);
+        var e = new CalendarEvent("e1", calendar.Id, "Kunde (verschoben)", "Lange Agenda mit Teams-Link …", null,
+            new TimedSchedule(new DateTimeOffset(2026, 3, 10, 9, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 3, 10, 10, 0, 0, TimeSpan.Zero), "Europe/Vienna"),
+            EventVisibility.Normal, ShowAs.Busy, DateTimeOffset.UnixEpoch);
+
+        var receipt = await provider.GetWriter(calendar).UpdateAsync("e1", e);
+
+        receipt.IsSuccess.Should().BeTrue();
+        handler.Requests.Last().Method.Should().Be(HttpMethod.Patch);
+        var json = JsonNode.Parse(sentBody!)!.AsObject();
+        json["subject"]!.GetValue<string>().Should().Be("Kunde (verschoben)");
+        json.ContainsKey("body").Should().BeFalse("die gekürzte Vorschau darf den echten Inhalt nicht überschreiben");
+    }
+
+    [Fact]
     public void Writer_refuses_shared_calendar()
     {
         var provider = new GraphCalendarProvider(new HttpClient(new RoutingHandler()), new FakeTokens());
