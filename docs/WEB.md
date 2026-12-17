@@ -191,20 +191,133 @@ Die Logins bei Microsoft, Google und Strava leiten nach der Anmeldung an die **f
 zurück (Google akzeptiert weder IP-Adressen noch `.local`). Das ist die Tailscale-Adresse
 `https://dashboard.tailnet-name.ts.net` (setzt `deploy/setup-tailscale.sh`); Tailscale muss auf dem Gerät laufen.
 Wer über die Adresse im Heimnetz auf „Verbinden“ tippt, wird automatisch dorthin umgeleitet und muss sich dort einmal
-anmelden. Danach funktioniert alles auch über die Adresse im Heimnetz; die Tokens liegen auf dem Server.
+anmelden. Danach funktioniert alles auch über die Adresse im Heimnetz; die Tokens liegen verschlüsselt auf dem Server.
 
-Rückleitungsadressen (bei den Anbietern eintragen):
+In allen Anleitungen steht `dashboard.tailnet-name.ts.net` als Platzhalter: Ersetze ihn durch **deine** Adresse, genau
+so, wie sie in `/opt/dashboard/.env` bei `PUBLIC_BASE_URL` steht (prüfen: `grep PUBLIC_BASE_URL /opt/dashboard/.env`).
+Die Rückleitungsadresse ist immer `PUBLIC_BASE_URL` + `/konten/<anbieter>/callback`, ohne Schrägstrich am Ende, mit
+`https://`, ohne Port.
 
-| Anbieter | Wo | Einstellung |
+| Anbieter | Rückleitungsadresse | Werte in `/opt/dashboard/.env` |
 |---|---|---|
-| Microsoft 365 | entra.microsoft.com → App-Registrierungen → (bestehende App) → Authentifizierung | Plattform **„Web“** hinzufügen, Umleitungs-URI `https://dashboard.tailnet-name.ts.net/konten/microsoft/callback`. Unter *Zertifikate & Geheimnisse* einen **geheimen Clientschlüssel** anlegen → `MICROSOFT_CLIENT_SECRET`. Client-ID → `MICROSOFT_CLIENT_ID`, Verzeichnis-ID → `MICROSOFT_TENANT_ID` |
-| Google | console.cloud.google.com → APIs & Dienste → Anmeldedaten | Neuen OAuth-Client vom Typ **„Webanwendung“** anlegen (der Desktop-Client der App funktioniert hier nicht), autorisierte Weiterleitungs-URI `https://dashboard.tailnet-name.ts.net/konten/google/callback` → `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-| Strava | strava.com/settings/api | *Authorization Callback Domain* auf `dashboard.tailnet-name.ts.net` ändern (Strava prüft nur die Domain; `localhost` für die Windows-App bleibt laut Strava immer erlaubt) → Client-ID und Client-Secret unter *Einstellungen → Strava & Sport* speichern (verschlüsselt in `secrets.dat`, ersetzt `STRAVA_CLIENT_ID`/`STRAVA_CLIENT_SECRET` aus der `.env`) |
+| Google | `https://dashboard.tailnet-name.ts.net/konten/google/callback` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+| Microsoft 365 / Outlook | `https://dashboard.tailnet-name.ts.net/konten/microsoft/callback` | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID` |
+| Strava | Domain `dashboard.tailnet-name.ts.net` | in der App unter *Einstellungen → Strava & Sport* (oder `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`) |
 
-Nach dem Ändern der `.env`: `docker compose up -d app`.
+### Google Kalender (Schritt für Schritt, zuerst machen)
 
-> Noch nicht gegen die echten Anbieter getestet (wie bei der App: Abläufe sind mit simulierten Servern getestet).
-> Falls Google die `ts.net`-Adresse ablehnt, steht die Meldung direkt in der Google-Konsole beim Speichern der URI.
+Dauer etwa 15 Minuten. Du brauchst nur dein Google-Konto, keine Kreditkarte.
+
+1. **Projekt anlegen:** [console.cloud.google.com](https://console.cloud.google.com) öffnen und mit dem Google-Konto
+   anmelden, dessen Kalender verbunden werden soll. Oben links auf die Projektauswahl → **Neues Projekt** → Name z. B.
+   `Life Dashboard` → **Erstellen**. Danach oben sicherstellen, dass dieses Projekt ausgewählt ist.
+2. **Kalender-API aktivieren:** Menü ☰ → **APIs & Dienste → Bibliothek** → nach „Google Calendar API“ suchen →
+   anklicken → **Aktivieren**. (Ohne diesen Schritt klappt der Login, aber das Laden der Kalender schlägt fehl.)
+3. **Zustimmungsbildschirm einrichten:** ☰ → **APIs & Dienste → OAuth-Zustimmungsbildschirm** (heißt teils auch
+   „Google Auth Platform“ → **Branding**/**Zielgruppe**). Auf **Jetzt starten** bzw. **Konfigurieren**:
+   - App-Name: `Life Dashboard`, Nutzer-Support-E-Mail: deine Adresse.
+   - Zielgruppe/Nutzertyp: **Extern** (bei privaten Konten die einzige Wahl).
+   - Kontaktdaten des Entwicklers: deine Adresse. Den Richtlinien zustimmen → **Erstellen**.
+   - Unter **Zielgruppe** (bzw. „Testnutzer“) → **Nutzer hinzufügen** → deine eigene Gmail-Adresse eintragen →
+     **Speichern**. Nur eingetragene Testnutzer dürfen sich anmelden (höchstens 100).
+   - Berechtigungen („Datenzugriff“/„Bereiche“) musst du hier **nicht** eintragen, die App fragt sie beim Login selbst an.
+4. **OAuth-Client anlegen:** ☰ → **APIs & Dienste → Anmeldedaten** (bzw. „Clients“) → **Anmeldedaten erstellen →
+   OAuth-Client-ID**:
+   - Anwendungstyp: **Webanwendung** (nicht „Desktop-App“, die funktioniert hier nicht).
+   - Name: z. B. `Life Dashboard Web`.
+   - **Autorisierte JavaScript-Quellen:** leer lassen.
+   - **Autorisierte Weiterleitungs-URIs → URI hinzufügen:**
+     `https://dashboard.tailnet-name.ts.net/konten/google/callback` (mit deiner Adresse, Groß-/Kleinschreibung und
+     ohne Schrägstrich am Ende genau so).
+   - **Erstellen.** Im Fenster stehen jetzt **Client-ID** (endet auf `.apps.googleusercontent.com`) und
+     **Clientschlüssel** (beginnt meist mit `GOCSPX-`). Beide kopieren; den Schlüssel zeigt Google später evtl. nicht
+     mehr vollständig an (dann einfach einen neuen hinzufügen).
+5. **Werte auf dem Server eintragen:** per SSH auf den Server, dann
+   ```bash
+   cd /opt/dashboard
+   nano .env
+   ```
+   Die beiden Zeilen ausfüllen (ohne Anführungszeichen, ohne Leerzeichen):
+   ```
+   GOOGLE_CLIENT_ID=123456789-abc.apps.googleusercontent.com
+   GOOGLE_CLIENT_SECRET=GOCSPX-xxxxxxxx
+   ```
+   Speichern mit `Strg+O`, `Enter`, beenden mit `Strg+X`. Dann die App mit den neuen Werten starten:
+   ```bash
+   docker compose up -d app
+   ```
+   (Nur die App wird neu erstellt, Daten und Logins bleiben.) Änderungen an der Google-Konsole wirken manchmal erst
+   nach ein paar Minuten.
+6. **Verbinden:** Im Dashboard über die Tailscale-Adresse `https://dashboard.tailnet-name.ts.net` anmelden →
+   **Einstellungen → Konten → Google Kalender → Verbinden**. Google meldet „Google hat diese App nicht überprüft“:
+   das ist bei eigenen Apps normal → **Weiter**. Auf der nächsten Seite **alle Häkchen setzen**, vor allem beim
+   Kalender. Fehlt der Kalender-Haken, meldet das Dashboard „Kein Zugriff auf den Kalender erlaubt“ und verbindet nicht.
+7. **Wichtig – nach 7 Tagen abgemeldet?** Solange der Zustimmungsbildschirm im Status **„Testen“** steht, laufen
+   Googles Anmeldungen mit Kalender-Zugriff **nach 7 Tagen ab** (Vorgabe von Google). Dann erscheint „Anmeldung
+   abgelaufen oder widerrufen“ und du musst neu verbinden. Dauerhaft: Wenn der erste Login klappt, unter
+   **OAuth-Zustimmungsbildschirm/Zielgruppe → App veröffentlichen** („In Produktion“). Eine Überprüfung durch Google ist
+   für den Eigengebrauch nicht nötig; die Warnung „nicht überprüft“ bleibt, bis zu 100 Personen können die App nutzen.
+   Danach einmal neu verbinden.
+
+Typische Fehler:
+- `Fehler 400: redirect_uri_mismatch` (auf der Google-Seite): Die Weiterleitungs-URI in Schritt 4 passt nicht genau
+  zu `PUBLIC_BASE_URL` + `/konten/google/callback`. Die Google-Seite zeigt unter „Details“ die verwendete Adresse:
+  genau diese eintragen.
+- `Fehler 403: access_denied` (auf der Google-Seite): Die Adresse ist nicht als Testnutzer eingetragen (Schritt 3).
+- „Google: Anmeldung fehlgeschlagen (invalid_client)“: Client-ID oder Clientschlüssel in der `.env` falsch, oder nach
+  dem Ändern `docker compose up -d app` vergessen.
+- Verbunden, aber keine Kalender: Google Calendar API nicht aktiviert (Schritt 2).
+
+### Microsoft 365 / Outlook
+
+1. [entra.microsoft.com](https://entra.microsoft.com) → **Identität → Anwendungen → App-Registrierungen → Neue
+   Registrierung** (oder die bestehende App der Windows-Version öffnen).
+2. **Unterstützte Kontotypen** wählen und dazu `MICROSOFT_TENANT_ID` passend setzen:
+
+   | Du willst verbinden | Kontotyp bei der Registrierung | `MICROSOFT_TENANT_ID` |
+   |---|---|---|
+   | private Konten (outlook.com, hotmail.com, live.com) **und** Firmen-/Schulkonten | „Konten in einem beliebigen Organisationsverzeichnis und persönliche Microsoft-Konten“ | `common` |
+   | nur private Konten | „Nur persönliche Microsoft-Konten“ | `consumers` |
+   | nur Konten der eigenen Organisation | „Nur Konten in diesem Organisationsverzeichnis“ | die *Verzeichnis-ID (Mandant)* von der Übersichtsseite |
+
+   Passen Kontotyp und `MICROSOFT_TENANT_ID` nicht zusammen, meldet Microsoft beim Login einen Fehler mit `AADSTS…`;
+   das Dashboard zeigt diesen Text an.
+3. **Umleitungs-URI:** Plattform **„Web“** (nicht „Single-Page-Anwendung“, nicht „Mobilgerät und Desktop“) mit
+   `https://dashboard.tailnet-name.ts.net/konten/microsoft/callback`. Bei einer bestehenden App: **Authentifizierung →
+   Plattform hinzufügen → Web**.
+4. **Zertifikate & Geheimnisse → Neuer geheimer Clientschlüssel** → Ablauf z. B. 24 Monate → **Hinzufügen**. Sofort
+   die Spalte **„Wert“** kopieren (nicht die „Geheimnis-ID“; der Wert ist später nicht mehr sichtbar). Ablaufdatum
+   notieren: Danach muss ein neuer Schlüssel in die `.env`.
+5. **API-Berechtigungen:** Nichts nötig, die App fragt beim Login `User.Read`, `Calendars.ReadWrite`,
+   `Calendars.Read.Shared` und `offline_access` an. Bei Firmenkonten kann die Organisation eine Freigabe durch den
+   Administrator verlangen („Administratorgenehmigung erforderlich“), das lässt sich nur dort lösen.
+6. In `/opt/dashboard/.env`: `MICROSOFT_CLIENT_ID` = *Anwendungs-ID (Client)* von der Übersichtsseite,
+   `MICROSOFT_CLIENT_SECRET` = Wert aus Schritt 4, `MICROSOFT_TENANT_ID` laut Tabelle. Dann `docker compose up -d app`
+   und unter **Einstellungen → Konten → Microsoft 365 / Outlook → Verbinden**.
+
+### Strava
+
+1. [strava.com/settings/api](https://www.strava.com/settings/api) → API-App anlegen bzw. öffnen (Name, Website z. B.
+   die Dashboard-Adresse, Kategorie beliebig).
+2. **Authorization Callback Domain:** nur `dashboard.tailnet-name.ts.net` (ohne `https://`, ohne Pfad; Strava prüft
+   nur die Domain).
+3. **Client ID** und **Client Secret** im Dashboard unter **Einstellungen → Strava & Sport** speichern (verschlüsselt,
+   gilt nur für dein Konto). Alternativ für alle Benutzer `STRAVA_CLIENT_ID`/`STRAVA_CLIENT_SECRET` in der `.env` und
+   `docker compose up -d app`.
+4. **Einstellungen → Konten → Strava → Verbinden.** Auf der Strava-Seite das Häkchen bei den **Aktivitäten**
+   (auch private) gesetzt lassen, sonst meldet das Dashboard „Kein Zugriff auf die Aktivitäten erlaubt“.
+
+Hinweise: Eine neue Strava-API-App erlaubt nur **einen** Sportler (dich). Laut Strava ist für die API inzwischen ein
+aktives Strava-Abo nötig (siehe unten).
+
+### Wenn etwas nicht klappt
+- Die Meldung nach dem Login steht oben in den Einstellungen und nennt den Fehlercode des Anbieters, z. B.
+  `invalid_client` (Client-ID/Secret falsch), `invalid_grant` (Code abgelaufen oder Rückleitungsadresse passt nicht:
+  einfach nochmal verbinden) oder „Anmeldung abgebrochen“.
+- „Anmeldung abgelaufen oder in einem anderen Browser gestartet“: Zwischen *Verbinden* und Rückkehr lagen mehr als
+  10 Minuten, oder der Login wurde in einem anderen Browser/einer anderen App beendet (z. B. am Handy in der
+  Google-App). Nochmal im selben Browser verbinden.
+- Server-Log ansehen: `docker compose logs --tail 50 app` (enthält nur Fehlercodes, nie Tokens).
 
 ### Strava, Hevy und Auswertungen
 - **Strava-Abo nötig**: Seit Juni 2026 gibt Strava die API auch für die eigene API-App nur mit aktivem Strava-Abo frei.

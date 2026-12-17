@@ -18,7 +18,7 @@
 
 ## Offene Punkte
 
-- **Erster echter Login** bei Microsoft/Google/Strava ist noch nicht gegen die echten Dienste geprüft (braucht deine App-Registrierungen). Alle Abläufe sind mit simulierten Servern getestet.
+- **Erster echter Login** bei Microsoft/Google/Strava ist noch nicht gegen die echten Dienste geprüft (braucht deine App-Registrierungen). Alle Abläufe sind mit simulierten Servern getestet und gegen die Anbieter-Dokumentation abgeglichen; Schritt-für-Schritt-Anleitung (zuerst Google) in docs/WEB.md, „Konten verbinden“.
 - Löschungen aus dem Dry-Run-Report einzeln bestätigen (aktuell: Schalter „Löschungen ausführen“ für den ganzen Lauf).
 - Täglicher Digest ohne laufende App (z. B. per Windows-Aufgabenplanung) ist bewusst nicht umgesetzt (Vorgabe: kein Hintergrunddienst).
 - Konfliktstrategie und Sync-Fenster stehen weiterhin in `appsettings.json` (bewusst nicht in der UI).
