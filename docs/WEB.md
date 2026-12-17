@@ -365,11 +365,28 @@ Einfache To-do-Liste je Konto unter `/aufgaben` (Seitenleiste „Aufgaben“, am
   überfällige Aufgaben.
 - Ablage: Tabelle `Todo` in der Datenbank des Kontos (`SqliteTodoStore`), Logik in `LifeDashboard.Core/Todos`.
 
+## Gewohnheiten
+Habit-Tracker je Konto unter `/gewohnheiten` (Seitenleiste, am Handy unter „Mehr“ und über die Dashboard-Kachel).
+- Gewohnheit mit Name, optional Emoji und Ziel **täglich** oder **X-mal pro Woche** (1–7). Bearbeiten (⋯): Name,
+  Emoji, Ziel, nach oben/unten verschieben, archivieren. Archivierte behalten ihren Verlauf, lassen sich
+  wiederherstellen oder endgültig löschen (mit Rückfrage).
+- **Abhaken** mit einem Tipp auf den runden Knopf (nochmal tippen nimmt es zurück); „Gestern nachtragen“, falls
+  vergessen. Weiter zurück geht bewusst nicht.
+- Je Gewohnheit: **Serie** (täglich: Tage in Folge; X/Woche: Wochen in Folge mit erreichtem Ziel; ein heute bzw.
+  diese Woche noch offenes Ziel bricht die Serie nicht), Fortschritt der Woche (z. B. 3/4) und eine Punktreihe
+  (7 Tage bzw. 4 Wochen). Wochen beginnen am Montag, „heute“ gilt in der Zeitzone des Servers (`TZ`).
+- **Dashboard:** Kachel „Gewohnheiten“ (nur wenn es welche gibt) mit Abhaken für heute. **Digest** (Push, Mail, Seite)
+  nennt die heute noch offenen, der **Wochenrückblick**, wie viele ihr Wochenziel erreicht haben.
+- Ablage: Tabellen `Habit` und `HabitCheck` (ein Eintrag je Gewohnheit und Tag) in der Datenbank des Kontos
+  (`SqliteHabitStore`), Logik in `LifeDashboard.Core/Habits` (`HabitTracker`). Im Demo-Modus kommen drei
+  Beispiele mit Verlauf dazu.
+
 ## Wochenrückblick
 Einmal pro Woche eine Zusammenfassung per Mail (E-Mail-Bot) und kurz per Push, einzustellen unter
 *Einstellungen → Wochenrückblick* (an/aus, Tag, Uhrzeit; Standard Sonntag 18:00). Vorschau jederzeit unter `/rueckblick`.
 - Inhalt: Sport der Woche (Einheiten, km/Zeit gegen die Ziele, Vergleich zur Vorwoche, Serie, Krafttraining-Volumen,
-  neue Bestwerte), Aufgaben (erledigt, offen, überfällig, nächste Woche fällig), Termine der nächsten Woche je Tag,
+  neue Bestwerte), Aufgaben (erledigt, offen, überfällig, nächste Woche fällig), Gewohnheiten (Ziel erreicht je
+  Gewohnheit), Termine der nächsten Woche je Tag,
   Wetter am Montag, Watchlist.
 - Ab Freitag zeigt er die laufende Woche, Montag bis Donnerstag die vergangene.
 - Dienst `WeeklyReviewScheduler` prüft jede Minute, holt bis zu 2 Stunden nach und schickt je Woche nur einmal.
