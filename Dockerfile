@@ -14,7 +14,9 @@ RUN dotnet restore src/LifeDashboard.Web/LifeDashboard.Web.csproj
 COPY src/LifeDashboard.Core/ src/LifeDashboard.Core/
 COPY src/LifeDashboard.Infrastructure/ src/LifeDashboard.Infrastructure/
 COPY src/LifeDashboard.Web/ src/LifeDashboard.Web/
-RUN dotnet publish src/LifeDashboard.Web/LifeDashboard.Web.csproj -c Release -o /app --no-restore
+# Ohne --no-restore: Das SDK nimmt das Paket mit blazor.web.js erst auf, wenn es die .razor-Dateien sieht.
+# Der Restore oben füllt nur den Paket-Cache (schnellere Builds), dieser hier ergänzt den Rest.
+RUN dotnet publish src/LifeDashboard.Web/LifeDashboard.Web.csproj -c Release -o /app
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
