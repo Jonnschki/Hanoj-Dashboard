@@ -1,6 +1,7 @@
 using System.Globalization;
 using LifeDashboard.Web.Services;
 using LifeDashboard.Core.Domain;
+using LifeDashboard.Core.Sync;
 
 namespace LifeDashboard.Web.Display;
 
@@ -135,7 +136,40 @@ public sealed record StoryItem(string Title, string Meta, string? Summary, Uri L
 }
 
 /// <summary>Zeile in der Ergebnisliste eines Syncs.</summary>
-public sealed record SyncActionItem(string Kind, string Title, string Target, string Reason);
+/// <summary>
+/// Eine Zeile im Sync-Report. <paramref name="Confirmation"/> ist nur bei vorgemerkten Löschungen gesetzt
+/// (dann kann sie auf der Sync-Seite einzeln bestätigt werden).
+/// </summary>
+public sealed record SyncActionItem(string Kind, string Title, string Target, string When, string Reason, DeleteConfirmation? Confirmation)
+{
+    public bool IsPendingDelete => Confirmation is not null;
+
+    public static SyncActionItem From(SyncAction a)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        var kind = a.Kind switch
+        {
+            SyncActionKind.Create => "Neu",
+            SyncActionKind.Update => "Aktualisieren",
+            SyncActionKind.Delete => "Löschen",
+            SyncActionKind.Conflict => "Konflikt",
+            SyncActionKind.PendingDeleteConfirmation => "Löschung offen",
+            SyncActionKind.Skipped => "Übersprungen",
+            SyncActionKind.Unchanged => "Unverändert",
+            _ => a.Kind.ToString(),
+        };
+        if (a.Outcome == SyncActionOutcome.Failed)
+        {
+            kind += " (Fehler)";
+        }
+
+        var when = a.OriginStartUtc == default
+            ? string.Empty
+            : a.OriginStartUtc.ToLocalTime().ToString("ddd dd.MM.yyyy", CultureInfo.GetCultureInfo("de-AT"));
+        var confirmation = a.Kind == SyncActionKind.PendingDeleteConfirmation ? DeleteConfirmation.For(a) : null;
+        return new(kind, a.Title, a.Target.Name, when, a.Error ?? a.Reason ?? string.Empty, confirmation);
+    }
+}
 
 /// <summary>Filter-Auswahl (Anzeige-Text + Wert, null = alle).</summary>
 public sealed record FilterOption<T>(string Label, T? Value)

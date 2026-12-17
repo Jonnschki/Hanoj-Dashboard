@@ -292,8 +292,16 @@ public sealed class SyncEngine
 
     private static SyncAction PlanDelete(RunContext run, LedgerEntry entry, CalendarInfo target, string reason)
     {
-        var kind = run.Request.ConfirmDeletes ? SyncActionKind.Delete : SyncActionKind.PendingDeleteConfirmation;
-        return new SyncAction(kind, entry.OriginKey, entry.OriginProvider, entry.SourceCalendarId, entry.OriginNativeId, target, entry.OriginNativeId, null, entry.TargetEventId, reason)
+        // Gelöscht wird nur mit globaler Bestätigung oder wenn genau diese Spiegelung einzeln bestätigt wurde.
+        var confirmed = run.Request.ConfirmDeletes || run.ConfirmedDeletes.Contains(new DeleteConfirmation(entry.OriginKey, target.Id));
+        var kind = confirmed ? SyncActionKind.Delete : SyncActionKind.PendingDeleteConfirmation;
+
+        // Für den Report den Titel der Spiegelung zeigen (das Original gibt es nicht mehr), sonst die native ID.
+        var title = run.Loaded.TryGetValue(target.Id, out var loaded) && loaded.Events.TryGetValue(entry.TargetEventId, out var mirror)
+            ? mirror.Title
+            : entry.OriginNativeId;
+
+        return new SyncAction(kind, entry.OriginKey, entry.OriginProvider, entry.SourceCalendarId, entry.OriginNativeId, target, title, null, entry.TargetEventId, reason)
         {
             OriginStartUtc = entry.OriginStartUtc,
             SyncHash = entry.SyncHash,
@@ -416,6 +424,8 @@ public sealed class SyncEngine
         public DateTimeOffset StartedUtc { get; } = startedUtc;
 
         public SyncRequest Request { get; } = request;
+
+        public HashSet<DeleteConfirmation> ConfirmedDeletes { get; } = [.. request.ConfirmedDeletes];
 
         public Dictionary<string, (ICalendarProvider Provider, CalendarInfo Calendar)> AllCalendars { get; } = new(StringComparer.Ordinal);
 

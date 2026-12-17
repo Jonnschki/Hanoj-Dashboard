@@ -19,17 +19,26 @@
     // ---------- Verbindung zum Server ----------
     // Nach dem Sperren des Handys ist die Live-Verbindung oft weg. Statt eines Hinweises: still neu verbinden,
     // und wenn die Sitzung auf dem Server nicht mehr existiert, die Seite neu laden.
+    // Gibt es die alte Sitzung nicht mehr, zuerst den gespeicherten Seitenzustand fortsetzen (.NET 10, resumeCircuit),
+    // erst wenn das nicht geht neu laden.
+    let recovering = false;
     async function recover() {
+        if (recovering) return;
         if (reconnectState === "rejected" || reconnectState === "resume-failed") {
             location.reload();
             return;
         }
-        if (reconnectState === "failed" && window.Blazor?.reconnect) {
-            try {
-                if (!(await window.Blazor.reconnect())) location.reload();
-            } catch {
-                location.reload();
-            }
+        const blazor = window.Blazor;
+        if ((reconnectState !== "failed" && reconnectState !== "paused") || !blazor?.reconnect) return;
+        recovering = true;
+        try {
+            const ok = (reconnectState === "failed" && await blazor.reconnect())
+                || (typeof blazor.resumeCircuit === "function" && await blazor.resumeCircuit());
+            if (!ok) location.reload();
+        } catch {
+            location.reload();
+        } finally {
+            recovering = false;
         }
     }
 
@@ -105,12 +114,23 @@
 
         /** Läuft direkt im Klick (nicht über den Server), sonst verweigert Safari die Erlaubnis-Abfrage. */
         enable(button) {
-            if (!pushSupported() || !registration || !serverKey) {
+            // Ohne aktiven Service Worker (erster Besuch, Worker installiert sich noch) schlägt subscribe() immer fehl.
+            if (!pushSupported() || !registration?.active || !serverKey) {
                 dotnet?.invokeMethodAsync("PushChanged", "Push ist hier noch nicht bereit. Seite neu laden und erneut tippen.");
                 return;
             }
             if (button) button.disabled = true;
-            registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toBytes(serverKey) })
+            const options = { userVisibleOnly: true, applicationServerKey: toBytes(serverKey) };
+            // subscribe() direkt im Klick aufrufen (Safari braucht die Geste für die Erlaubnis-Abfrage).
+            registration.pushManager.subscribe(options)
+                .catch(async (err) => {
+                    // Altes Abo mit anderem Server-Schlüssel (z. B. nach neuen Schlüsseln): abmelden und neu anmelden.
+                    // Die Erlaubnis ist dann schon erteilt, die Klick-Geste wird nicht mehr gebraucht.
+                    const old = err?.name === "InvalidStateError" ? await registration.pushManager.getSubscription() : null;
+                    if (!old) throw err;
+                    await old.unsubscribe();
+                    return registration.pushManager.subscribe(options);
+                })
                 .then((sub) => fetch("/push/abo", {
                     method: "POST",
                     credentials: "same-origin",
@@ -130,16 +150,21 @@
                 .finally(() => { if (button) button.disabled = false; });
         },
 
+        /** Wirft nie: ein Fehler hier würde sonst die Live-Verbindung der Seite beenden. */
         async disable() {
-            const sub = await currentSubscription();
-            if (!sub) return;
-            await fetch("/push/abo/entfernen", {
-                method: "POST",
-                credentials: "same-origin",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ endpoint: sub.endpoint }),
-            });
-            await sub.unsubscribe();
+            try {
+                const sub = await currentSubscription();
+                if (!sub) return;
+                await fetch("/push/abo/entfernen", {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ endpoint: sub.endpoint }),
+                }).catch(() => { });
+                await sub.unsubscribe();
+            } catch (err) {
+                console.warn("Push-Abmeldung fehlgeschlagen:", err);
+            }
         },
     };
 })();

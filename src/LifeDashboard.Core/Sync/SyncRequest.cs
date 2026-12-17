@@ -17,6 +17,13 @@ public sealed record SyncRequest
     /// <summary>Löschungen ausführen? Default false: Löschungen erscheinen nur im Report und warten auf Bestätigung.</summary>
     public bool ConfirmDeletes { get; init; }
 
+    /// <summary>
+    /// Einzeln bestätigte Löschungen (z. B. aus dem Dry-Run-Report). Nur diese werden gelöscht, alle anderen bleiben
+    /// vorgemerkt. Eine Bestätigung wirkt nur, wenn die Engine die Löschung in diesem Lauf selbst wieder plant
+    /// (Ledger kennt die Spiegelung, Original fehlt weiterhin).
+    /// </summary>
+    public IReadOnlyCollection<DeleteConfirmation> ConfirmedDeletes { get; init; } = [];
+
     /// <summary>Zielkalender für Sportaktivitäten (null = kein Import).</summary>
     public string? ActivityTargetCalendarId { get; init; }
 
@@ -25,6 +32,17 @@ public sealed record SyncRequest
 
     /// <summary>Spiegelungsregeln für diesen Lauf (z. B. aus den Nutzereinstellungen). Null = Regeln der Engine.</summary>
     public SyncRules? Rules { get; init; }
+}
+
+/// <summary>Bestätigung einer einzelnen Löschung: welche Spiegelung (Original-Schlüssel) in welchem Zielkalender.</summary>
+public sealed record DeleteConfirmation(string OriginKey, string TargetCalendarId)
+{
+    /// <summary>Bestätigung passend zu einer vorgemerkten Löschung aus dem Report.</summary>
+    public static DeleteConfirmation For(SyncAction action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        return new DeleteConfirmation(action.OriginKey, action.Target.Id);
+    }
 }
 
 /// <summary>Fortschritt für die UI.</summary>

@@ -223,9 +223,17 @@ public static class GoogleOAuth
         new Uri("https://oauth2.googleapis.com/token"),
         clientId,
         clientSecret,
-        "openid email https://www.googleapis.com/auth/calendar",
+        $"openid email {CalendarScope}",
         UsePkce: true,
-        new Dictionary<string, string> { ["access_type"] = "offline", ["prompt"] = "consent" });
+        new Dictionary<string, string> { ["access_type"] = "offline", ["prompt"] = "consent" })
+    {
+        // Google zeigt für jede Berechtigung ein eigenes Häkchen; ohne Kalender-Zugriff ist die Verbindung nutzlos.
+        RequiredScopeAnyOf = [CalendarScope],
+        MissingScopeHint = "Kein Zugriff auf den Kalender erlaubt. Bitte erneut verbinden und auf der Google-Seite das Häkchen beim Kalender setzen.",
+    };
+
+    /// <summary>Lesen und Schreiben aller Kalender (Schreiben nur in eigene Kalender, siehe CalendarWriteGate).</summary>
+    public const string CalendarScope = "https://www.googleapis.com/auth/calendar";
 
     /// <summary>Ermittelt nach dem Login die E-Mail-Adresse (Anzeige in den Einstellungen).</summary>
     public static async Task<string?> ResolveEmailAsync(HttpClient http, string accessToken, CancellationToken ct)

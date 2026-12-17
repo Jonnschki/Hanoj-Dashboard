@@ -19,7 +19,7 @@
         <label class="switch-row">
             <span>
                 <strong>Löschungen ausführen</strong>
-                <span class="muted block">Aus: Löschungen werden nur vorgemerkt (Bestätigung aus dem Report).</span>
+                <span class="muted block">Ein: alle Löschungen dieses Laufs ausführen. Aus: nur vormerken, unten im Report einzeln bestätigen.</span>
             </span>
             <input type="checkbox" class="switch" @bind="confirmDeletes" disabled="@isRunning" />
         </label>
@@ -44,6 +44,26 @@
         {
             <p class="muted">Noch keine Änderungen.</p>
         }
+        @if (PendingCount > 0)
+        {
+            <div class="pending-deletes">
+                <p>
+                    <strong>@PendingCount @(PendingCount == 1 ? "Löschung wartet" : "Löschungen warten") auf deine Bestätigung.</strong>
+                    <span class="muted block">Das Original wurde gelöscht. Tippe bei jeder Spiegelung auf „Löschen“, die weg soll. Nicht markierte bleiben erhalten.</span>
+                </p>
+                <div class="button-row">
+                    <button class="btn btn-secondary btn-small" @onclick="SelectAllDeletes" disabled="@isRunning">Alle markieren</button>
+                    <button class="btn btn-secondary btn-small" @onclick="ClearDeletes" disabled="@(isRunning || selectedDeletes.Count == 0)">Keine</button>
+                </div>
+                <button class="btn btn-danger btn-wide" @onclick="ConfirmSelectedDeletesAsync" disabled="@(isRunning || selectedDeletes.Count == 0)">
+                    @(selectedDeletes.Count == 1 ? "1 Spiegelung löschen" : $"{selectedDeletes.Count} Spiegelungen löschen")
+                </button>
+                @if (lastWasDryRun)
+                {
+                    <p class="muted">Hinweis: Dafür läuft ein echter Sync. Die übrigen Änderungen aus der Vorschau werden dabei ebenfalls übernommen.</p>
+                }
+            </div>
+        }
         <ul class="list">
             @foreach (var a in actions)
             {
@@ -51,8 +71,22 @@
                     <strong>@a.Kind</strong>
                     <span>
                         <span class="block">@a.Title</span>
-                        <span class="muted block">→ @a.Target</span>
+                        <span class="muted block">→ @a.Target@(a.When.Length > 0 ? $" · {a.When}" : string.Empty)</span>
                         <span class="badge">@a.Reason</span>
+                        @if (a.Confirmation is { } c)
+                        {
+                            var marked = selectedDeletes.Contains(c);
+                            <span class="delete-choice">
+                                <button class="btn btn-small @(marked ? "btn-danger" : "btn-secondary")" aria-pressed="@(marked ? "true" : "false")"
+                                        @onclick="() => ToggleDelete(c)" disabled="@isRunning">
+                                    @(marked ? "Wird gelöscht ✓" : "Löschen")
+                                </button>
+                                @if (marked)
+                                {
+                                    <button class="btn btn-small btn-secondary" @onclick="() => ToggleDelete(c)" disabled="@isRunning">Behalten</button>
+                                }
+                            </span>
+                        }
                     </span>
                 </li>
             }
@@ -93,6 +127,8 @@
     private int created, updated, deleted, conflicts, errors, pendingDeletes;
     private readonly List<string> log = [];
     private List<SyncActionItem> actions = [];
+    private readonly HashSet<DeleteConfirmation> selectedDeletes = [];
+    private bool lastWasDryRun;
     private List<SyncRunItem> history = [];
 
     protected override void OnInitialized() => dryRun = Sync.Settings.DryRunByDefault;
@@ -111,7 +147,32 @@
         }
     }
 
-    private async Task StartAsync()
+    private int PendingCount => actions.Count(a => a.IsPendingDelete);
+
+    private void ToggleDelete(DeleteConfirmation confirmation)
+    {
+        if (!selectedDeletes.Remove(confirmation))
+        {
+            selectedDeletes.Add(confirmation);
+        }
+    }
+
+    private void SelectAllDeletes()
+    {
+        foreach (var a in actions.Where(a => a.Confirmation is not null))
+        {
+            selectedDeletes.Add(a.Confirmation!);
+        }
+    }
+
+    private void ClearDeletes() => selectedDeletes.Clear();
+
+    private Task StartAsync() => RunAsync(dryRun, confirmDeletes, []);
+
+    // Echter Sync, bei dem nur die markierten Löschungen ausgeführt werden.
+    private Task ConfirmSelectedDeletesAsync() => RunAsync(false, false, selectedDeletes.ToList());
+
+    private async Task RunAsync(bool runDryRun, bool runConfirmDeletes, IReadOnlyCollection<DeleteConfirmation> confirmed)
     {
         if (isRunning)
         {
@@ -121,6 +182,7 @@
         isRunning = true;
         log.Clear();
         actions = [];
+        selectedDeletes.Clear();
         progress = 0;
         StateHasChanged();
         try
@@ -133,7 +195,7 @@
                 StateHasChanged();
             }));
 
-            var report = await Task.Run(() => Sync.RunAsync(dryRun, confirmDeletes, reporter));
+            var report = await Task.Run(() => Sync.RunAsync(runDryRun, runConfirmDeletes, reporter, confirmed));
 
             created = report.Created;
             updated = report.Updated;
@@ -148,8 +210,10 @@
 
             actions = report.Actions
                 .Where(a => a.Kind != SyncActionKind.Unchanged)
-                .Select(a => new SyncActionItem(a.Kind.ToString(), a.Title, a.Target.Name, a.Reason ?? a.Error ?? string.Empty))
+                .Select(SyncActionItem.From)
                 .ToList();
+            selectedDeletes.Clear();
+            lastWasDryRun = report.DryRun;
 
             progress = 1;
             summary = report.DryRun

@@ -207,6 +207,84 @@ public sealed class SyncEngineTests
     }
 
     [Fact]
+    public async Task Individually_confirmed_delete_removes_only_that_mirror()
+    {
+        var bed = new SyncTestBed();
+        var original = bed.Google.Seed(bed.PrivateA, SyncTestBed.NewEvent("Termin"));
+        await bed.Engine.RunAsync(bed.Request());
+        bed.Google.DeleteByUser(bed.PrivateA, original.Id);
+        var preview = await bed.Engine.RunAsync(bed.Request(dryRun: true));
+        var toPrivateB = preview.Actions.Single(a => a.Kind == SyncActionKind.PendingDeleteConfirmation && a.Target.Id == bed.PrivateB.Id);
+
+        var report = await bed.Engine.RunAsync(bed.Request() with { ConfirmedDeletes = [DeleteConfirmation.For(toPrivateB)] });
+
+        report.Deleted.Should().Be(1);
+        report.PendingDeletes.Should().Be(1);
+        bed.Google.EventsOf(bed.PrivateB).Should().BeEmpty();
+        bed.Microsoft.EventsOf(bed.Work).Should().ContainSingle();
+        bed.Ledger.Entries.Should().ContainSingle(e => e.TargetCalendarId == bed.Work.Id);
+    }
+
+    [Fact]
+    public async Task Individually_confirmed_delete_in_dry_run_writes_nothing()
+    {
+        var bed = new SyncTestBed();
+        var original = bed.Google.Seed(bed.PrivateA, SyncTestBed.NewEvent("Termin"));
+        await bed.Engine.RunAsync(bed.Request());
+        bed.Google.DeleteByUser(bed.PrivateA, original.Id);
+        var confirmation = new DeleteConfirmation(OriginKey.ForEvent(bed.PrivateA.Id, original.Id), bed.PrivateB.Id);
+
+        var report = await bed.Engine.RunAsync(bed.Request(dryRun: true) with { ConfirmedDeletes = [confirmation] });
+
+        report.Deleted.Should().Be(1);
+        report.Actions.Should().OnlyContain(a => a.Outcome == SyncActionOutcome.Planned);
+        bed.Google.EventsOf(bed.PrivateB).Should().ContainSingle();
+        bed.Ledger.Entries.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task Confirmation_for_mirror_whose_original_still_exists_deletes_nothing()
+    {
+        var bed = new SyncTestBed();
+        var original = bed.Google.Seed(bed.PrivateA, SyncTestBed.NewEvent("Termin"));
+        await bed.Engine.RunAsync(bed.Request());
+        var confirmation = new DeleteConfirmation(OriginKey.ForEvent(bed.PrivateA.Id, original.Id), bed.PrivateB.Id);
+
+        var report = await bed.Engine.RunAsync(bed.Request() with { ConfirmedDeletes = [confirmation] });
+
+        report.Deleted.Should().Be(0);
+        bed.Google.EventsOf(bed.PrivateB).Should().ContainSingle();
+        bed.Ledger.Entries.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task Confirmation_never_deletes_events_unknown_to_the_ledger()
+    {
+        var bed = new SyncTestBed();
+        var mine = bed.Google.Seed(bed.PrivateB, SyncTestBed.NewEvent("Eigener Termin in B"));
+        var confirmation = new DeleteConfirmation(OriginKey.ForEvent(bed.PrivateA.Id, mine.Id), bed.PrivateB.Id);
+
+        var report = await bed.Engine.RunAsync(bed.Request() with { ConfirmedDeletes = [confirmation] });
+
+        report.Deleted.Should().Be(0);
+        bed.Google.EventsOf(bed.PrivateB).Should().Contain(e => e.Id == mine.Id);
+    }
+
+    [Fact]
+    public async Task Pending_delete_shows_title_of_the_mirror()
+    {
+        var bed = new SyncTestBed();
+        var original = bed.Google.Seed(bed.PrivateA, SyncTestBed.NewEvent("Zahnarzt"));
+        await bed.Engine.RunAsync(bed.Request());
+        bed.Google.DeleteByUser(bed.PrivateA, original.Id);
+
+        var report = await bed.Engine.RunAsync(bed.Request(dryRun: true));
+
+        report.Actions.Single(a => a.Kind == SyncActionKind.PendingDeleteConfirmation && a.Target.Id == bed.PrivateB.Id)
+            .Title.Should().Be("Zahnarzt");
+    }
+
+    [Fact]
     public async Task Events_not_created_by_the_app_are_never_deleted()
     {
         var bed = new SyncTestBed();

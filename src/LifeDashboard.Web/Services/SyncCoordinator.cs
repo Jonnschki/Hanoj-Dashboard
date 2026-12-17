@@ -159,8 +159,16 @@ public sealed class SyncCoordinator(
     public async Task<IReadOnlyList<SyncRunRecord>> GetRecentRunsAsync(int count, CancellationToken ct = default)
         => await ledger.GetRecentRunsAsync(count, ct);
 
-    /// <summary>Startet einen Lauf mit den gespeicherten Einstellungen. Parallele Läufe werden verhindert.</summary>
-    public async Task<DryRunReport> RunAsync(bool dryRun, bool confirmDeletes, IProgress<SyncProgress>? progress, CancellationToken ct = default)
+    /// <summary>
+    /// Startet einen Lauf mit den gespeicherten Einstellungen. Parallele Läufe werden verhindert.
+    /// <paramref name="confirmedDeletes"/>: einzeln im Report bestätigte Löschungen (nur diese werden ausgeführt).
+    /// </summary>
+    public async Task<DryRunReport> RunAsync(
+        bool dryRun,
+        bool confirmDeletes,
+        IProgress<SyncProgress>? progress,
+        IReadOnlyCollection<DeleteConfirmation>? confirmedDeletes = null,
+        CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);
         try
@@ -177,6 +185,7 @@ public sealed class SyncCoordinator(
                 Window = DateRange.Around(now, TimeSpan.FromDays(Settings.WindowPastDays), TimeSpan.FromDays(Settings.WindowFutureDays)),
                 DryRun = dryRun,
                 ConfirmDeletes = confirmDeletes,
+                ConfirmedDeletes = confirmedDeletes ?? [],
                 ActivityTargetCalendarId = activityTarget,
                 ActivitiesSinceUtc = now.AddDays(-14),
                 Rules = settings.ToRules(),

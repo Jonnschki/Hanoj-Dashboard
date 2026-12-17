@@ -53,8 +53,10 @@ public static class AccountLinkEndpoints
         }
 
         // Der Login muss über die feste Adresse laufen, sonst landet das Cookie auf einem anderen Host als die Rückleitung.
+        // Verglichen wird nur der Hostname: Cookies gelten unabhängig von Port und Schema. So entsteht auch keine
+        // Weiterleitungsschleife, falls der Proxy das Schema (X-Forwarded-Proto) oder den Port anders meldet.
         var baseUrl = BaseUrl(context.Request, options.Value);
-        if (!SameOrigin(baseUrl, context.Request))
+        if (!SameHost(baseUrl, context.Request))
         {
             return Results.Redirect(new Uri(baseUrl, context.Request.Path).ToString());
         }
@@ -123,9 +125,8 @@ public static class AccountLinkEndpoints
     private static ITimeLimitedDataProtector Protector(IDataProtectionProvider protection)
         => protection.CreateProtector("LifeDashboard.OAuthPending.v1").ToTimeLimitedDataProtector();
 
-    private static bool SameOrigin(Uri baseUrl, HttpRequest request)
-        => string.Equals(baseUrl.Scheme, request.Scheme, StringComparison.OrdinalIgnoreCase)
-           && string.Equals(baseUrl.Authority, request.Host.Value, StringComparison.OrdinalIgnoreCase);
+    private static bool SameHost(Uri baseUrl, HttpRequest request)
+        => string.Equals(baseUrl.Host, request.Host.Host, StringComparison.OrdinalIgnoreCase);
 
     private static IResult BackToSettings(string message) => Results.Redirect($"/einstellungen?meldung={Uri.EscapeDataString(message)}");
 
