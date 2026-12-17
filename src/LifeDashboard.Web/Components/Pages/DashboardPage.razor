@@ -8,6 +8,7 @@
 @inject IClock Clock
 @inject LifeDashboard.Web.Accounts.SportAccess SportAccess
 @inject LifeDashboard.Infrastructure.Persistence.SqliteTodoStore Todos
+@inject LifeDashboard.Infrastructure.Persistence.SqliteHabitStore Habits
 @inject LifeDashboard.Core.Weather.IWeatherProvider Weather
 
 <PageTitle>Dashboard · Life Dashboard</PageTitle>
@@ -112,6 +113,24 @@
             </a>
         </Tile>
 
+        @if (habits.Count > 0)
+        {
+            <Tile Title="@($"Gewohnheiten · {habits.Count(h => !h.IsOpenToday)}/{habits.Count}")" Class="span-third">
+                <ul class="habit-mini">
+                    @foreach (var h in habits)
+                    {
+                        <li>
+                            <HabitToggle Done="h.DoneToday" Emoji="@h.Habit.Emoji" Class="@(justToggled == h.Habit.Id ? "small just" : "small")" Label="@($"{h.Habit.Name}: heute {(h.DoneToday ? "nicht erledigt" : "erledigt")}")" OnToggle="() => ToggleHabitAsync(h)" />
+                            <a class="habit-body" href="gewohnheiten">
+                                <span class="truncate">@h.Habit.Name</span>
+                                <span class="muted small">@HabitDisplay.Meta(h)</span>
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </Tile>
+        }
+
         @if (sportUnlocked)
         {
             <Tile Title="Sport · 7 Tage" Class="span-third">
@@ -122,7 +141,7 @@
             </Tile>
         }
 
-        <Tile Title="Märkte" Class="@(sportUnlocked ? "span-half" : "span-third")">
+        <Tile Title="Märkte" Class="@(SmallTiles == 3 ? "span-half" : "span-third")">
             <table class="quotes">
                 @foreach (var q in quotes)
                 {
@@ -136,7 +155,7 @@
             <p class="muted small">@marketSource</p>
         </Tile>
 
-        <Tile Title="Letzter Sync" Class="@(sportUnlocked ? "span-half" : "span-full")">
+        <Tile Title="Letzter Sync" Class="@(SmallTiles switch { 2 => "span-full", 3 => "span-half", _ => "span-third" })">
             <strong>@syncStatus</strong>
             <div class="muted">@syncDetails</div>
         </Tile>
@@ -157,6 +176,8 @@
     private string todoCount = "–";
     private string todoDetails = string.Empty;
     private List<string> todoTitles = [];
+    private IReadOnlyList<LifeDashboard.Core.Habits.HabitStatus> habits = [];
+    private string? justToggled;
     private string sportSummary = "–";
     private string sportDetails = string.Empty;
     private string marketSource = string.Empty;
@@ -166,6 +187,9 @@
     private bool loaded;
 
     private bool sportUnlocked;
+
+    /// <summary>Kleine Kacheln (Drittel) vor Märkte/Sync: Wetter, Aufgaben, ggf. Gewohnheiten und Sport. Danach richten sich Märkte und Sync, damit die Reihen am PC aufgehen.</summary>
+    private int SmallTiles => 2 + (habits.Count > 0 ? 1 : 0) + (sportUnlocked ? 1 : 0);
 
     protected override async Task OnInitializedAsync()
     {
@@ -211,6 +235,7 @@
                 ? (agenda.OpenCount == 0 ? "Nichts offen" : $"heute nichts fällig · {agenda.OpenCount} offen")
                 : $"fällig{(agenda.Overdue.Count > 0 ? $", {agenda.Overdue.Count} überfällig" : string.Empty)} · {agenda.OpenCount} offen";
             todoTitles = agenda.DueNow.Take(3).Select(t => t.Title).ToList();
+            await LoadHabitsAsync();
             StateHasChanged();
 
             var week = sportUnlocked ? await Activities.GetActivitiesAsync(Clock.UtcNow.AddDays(-7)) : null;
@@ -244,6 +269,20 @@
             isBusy = false;
             StateHasChanged();
         }
+    }
+
+    private async Task LoadHabitsAsync()
+    {
+        var today = LifeDashboard.Core.Habits.HabitTracker.Today(Clock.UtcNow, Clock.LocalTimeZone);
+        habits = LifeDashboard.Core.Habits.HabitTracker.Evaluate(await Habits.GetHabitsAsync(), await Habits.GetChecksAsync(DateOnly.MinValue), today);
+    }
+
+    /// <summary>Hakt eine Gewohnheit für heute ab bzw. nimmt das Häkchen zurück.</summary>
+    private async Task ToggleHabitAsync(LifeDashboard.Core.Habits.HabitStatus status)
+    {
+        justToggled = status.DoneToday ? null : status.Habit.Id;
+        await Habits.SetCheckedAsync(status.Habit.Id, status.Today, !status.DoneToday);
+        await LoadHabitsAsync();
     }
 
     private async Task LoadWeatherAsync(IEnumerable<CalendarEvent> events)

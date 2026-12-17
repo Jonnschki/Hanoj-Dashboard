@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using LifeDashboard.Core.Abstractions;
 using LifeDashboard.Core.Domain;
+using LifeDashboard.Core.Habits;
 using LifeDashboard.Core.Sport;
 using LifeDashboard.Core.Todos;
 using LifeDashboard.Core.Weather;
@@ -45,6 +46,12 @@ public sealed record WeeklyReview(DateOnly WeekStart)
 
     public int TodosOpen { get; init; }
 
+    /// <summary>Gewohnheiten der Rückblick-Woche mit Anzahl und Ziel (leer ohne Gewohnheiten).</summary>
+    public IReadOnlyList<HabitWeekResult> Habits { get; init; } = [];
+
+    /// <summary>"2 von 3 erreicht", null ohne Gewohnheiten.</summary>
+    public string? HabitText => HabitTracker.WeekLine(Habits);
+
     /// <summary>Aufgaben mit Fälligkeit in der kommenden Woche.</summary>
     public IReadOnlyList<TodoItem> TodosNextWeek { get; init; } = [];
 
@@ -71,6 +78,11 @@ public sealed record WeeklyReview(DateOnly WeekStart)
             }
 
             parts.Add($"{TodosDone} Aufgaben erledigt" + (TodosOverdue > 0 ? $", {TodosOverdue} überfällig" : string.Empty));
+            if (Habits.Count > 0)
+            {
+                parts.Add($"Gewohnheiten {Habits.Count(h => h.GoalMet)}/{Habits.Count}");
+            }
+
             var events = NextWeek.Sum(d => d.Events.Count);
             parts.Add($"nächste Woche {events} {(events == 1 ? "Termin" : "Termine")}");
             if (NewRecords.Count > 0)
@@ -153,6 +165,7 @@ public sealed class WeeklyReviewService(
     SyncCoordinator sync,
     IActivityProvider activities,
     SqliteTodoStore todos,
+    SqliteHabitStore habits,
     IWeatherProvider weather,
     IMarketDataProvider markets,
     IClock clock,
@@ -221,6 +234,9 @@ public sealed class WeeklyReviewService(
             TodosOpen = agenda.OpenCount,
             TodosNextWeek = [.. allTodos.Where(t => !t.IsDone && t.DueDate >= nextWeek && t.DueDate < nextWeek.AddDays(7)).OrderBy(t => t.DueDate).ThenBy(t => t.DueTime)],
         };
+
+        // Gewohnheiten der Rückblick-Woche
+        review = review with { Habits = HabitTracker.Week(await habits.GetHabitsAsync(), await habits.GetChecksAsync(week), week) };
 
         // Kommende Woche: Termine je Tag
         var events = await sync.GetEventsAsync(new DateRange(ToUtc(nextWeek, zone), ToUtc(nextWeek.AddDays(7), zone)), ct);

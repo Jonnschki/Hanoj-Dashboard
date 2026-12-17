@@ -110,6 +110,35 @@ public static class DatabaseSchema
             """,
             "CREATE INDEX IX_BankTransaction_Date ON BankTransaction (Date)",
         ],
+
+        // Version 5: wiederkehrende Aufgaben. Rhythmus als Text (bestehende Aufgaben "None") und Bezugsdatum der Serie.
+        [
+            "ALTER TABLE Todo ADD COLUMN Repeat TEXT NOT NULL DEFAULT 'None'",
+            "ALTER TABLE Todo ADD COLUMN RepeatAnchor TEXT NULL",
+        ],
+        // Version 6: Gewohnheiten. Frequency als Text (Daily/Weekly), Häkchen je lokalem Tag (Date "yyyy-MM-dd").
+        [
+            """
+            CREATE TABLE Habit (
+                Id                TEXT    PRIMARY KEY,
+                Name              TEXT    NOT NULL,
+                Emoji             TEXT    NULL,
+                Frequency         TEXT    NOT NULL,
+                TimesPerWeek      INTEGER NOT NULL,
+                SortOrder         INTEGER NOT NULL,
+                CreatedUtcTicks   INTEGER NOT NULL,
+                ArchivedUtcTicks  INTEGER NULL
+            )
+            """,
+            """
+            CREATE TABLE HabitCheck (
+                HabitId  TEXT NOT NULL,
+                Date     TEXT NOT NULL,
+                PRIMARY KEY (HabitId, Date)
+            )
+            """,
+            "CREATE INDEX IX_HabitCheck_Date ON HabitCheck (Date)",
+        ],
     ];
 
     /// <summary>Aktuelle Zielversion.</summary>

@@ -354,22 +354,72 @@ bleiben vorgemerkt. Die Engine prüft dabei alles neu: Gelöscht wird nur, was d
 dessen Original weiterhin fehlt. War der Report ein Dry-Run, werden im selben Lauf auch die übrigen Änderungen der
 Vorschau übernommen (Hinweis auf der Seite). Der Schalter „Löschungen ausführen“ bestätigt wie bisher alle auf einmal.
 
+## Termine anlegen und bearbeiten
+Auf der Seite *Kalender* (`/kalender`) gibt es „+ Neuer Termin“: Titel, Datum, Beginn/Ende oder „Ganztägig“, optional
+Ort und Notizen, Zielkalender. Vorbelegt ist die nächste volle Stunde mit 1 Stunde Dauer und der zuletzt genutzte
+Kalender (`UserSettings.LastEventCalendarId`). Wird der Beginn verschoben, wandert das Ende mit.
+- **Nur eigene Kalender** stehen zur Wahl (Google/Outlook mit Besitzerrecht), nie geteilte Kalender oder ICS-Abos.
+  Geschrieben wird über `CalendarWriteGate.Open(...)`, die Regeln stehen in `LifeDashboard.Core/CalendarEditing`
+  (`EventEditor`: Prüfung, Ortszeit → UTC, Zeitumstellung; `OwnEventWriter`: Anlegen/Ändern/Löschen).
+- **Antippen eines Termins:** eigene Originale öffnen sich zum Bearbeiten (Titel, Zeit, Ort, Notizen; der Kalender
+  bleibt). Termine aus fremden Kalendern und Spiegelungen (mit Herkunftsmarker) werden nur angezeigt, mit Hinweis –
+  eine geänderte Spiegelung würde der nächste Sync überschreiben.
+- **Löschen** nur bei eigenen Originalen, mit eigenem Bestätigungsschritt („Ja, löschen“).
+- Neue Termine sind normale Originale ohne Marker; der nächste Sync spiegelt sie wie jeden anderen Termin
+  (privat ↔ Arbeit weiterhin nur „Beschäftigt“). Löscht man ein Original, wartet das Löschen der Spiegelungen wie
+  gewohnt auf die Bestätigung auf der Seite *Sync*.
+- Outlook: Graph liefert beim Lesen nur eine gekürzte Textvorschau des Inhalts. Bleibt die Notiz unverändert, wird
+  der Inhalt beim Speichern nicht angefasst; eine geänderte Notiz wird als reiner Text gespeichert.
+- Bei Serienterminen ändert/löscht man nur den angetippten Einzeltermin.
+
 ## Aufgaben
 Einfache To-do-Liste je Konto unter `/aufgaben` (Seitenleiste „Aufgaben“, am Handy über die Dashboard-Kachel).
 - Aufgabe mit Titel, optional Datum und Uhrzeit. Gruppiert nach Überfällig, Heute, Demnächst, Ohne Datum.
   Abhaken, „Morgen“ (verschieben) und Löschen direkt in der Liste; Erledigte bleiben 7 Tage sichtbar und werden nach
   30 Tagen gelöscht.
+- **Bearbeiten:** Antippen einer Aufgabe öffnet Titel, Datum, Uhrzeit und Wiederholung direkt in der Liste.
+- **Wiederkehrende Aufgaben:** beim Anlegen oder Bearbeiten „Wiederholen“ wählen: Nie (Standard), Täglich,
+  Werktags (Mo–Fr), Wöchentlich (gleicher Wochentag) oder Monatlich (gleicher Tag; 29.–31. in kürzeren Monaten am
+  Monatsletzten, danach wieder am gewünschten Tag). Braucht ein Datum; in der Liste steht z. B. „🔁 jeden Do“.
+  - Abhaken legt diesen Termin als erledigte Aufgabe ab und schiebt die Serie auf den nächsten Termin, gerechnet ab
+    dem Fälligkeitsdatum (nicht ab dem Abhaken). War sie lange überfällig, springt sie auf den nächsten Termin, der
+    nicht in der Vergangenheit liegt (mit Uhrzeit: nicht schon vorbei); es entstehen keine nachzuholenden Kopien.
+    Die Uhrzeit bleibt gleich (lokal, auch über die Zeitumstellung), die Erinnerung kommt beim nächsten Termin erneut.
+  - „Morgen“ verschiebt nur diesen Termin, die Serie behält ihren Wochen- bzw. Monatstag. Ein neues Datum beim
+    Bearbeiten legt den Rhythmus dagegen neu fest.
+  - ✕ fragt nach: „Diesmal überspringen“ (nächster Termin ohne Abhaken) oder „Serie löschen“. Beenden ohne Löschen:
+    bearbeiten → „Nie“. Erledigte Termine bleiben als normale Aufgaben stehen; „Wieder öffnen“ macht daraus eine
+    einzelne Aufgabe, die Serie läuft unverändert weiter.
 - **Erinnerung:** Aufgaben mit Uhrzeit schicken zur fälligen Zeit einen Push (Dienst `TodoReminderService`, prüft jede
   Minute, holt nach einem Neustart bis zu 2 Stunden nach, jede Aufgabe nur einmal; neue Fälligkeit = neue Erinnerung).
 - **Dashboard und Digest:** Kachel „Aufgaben“ mit den heute fälligen; Digest (Push, Mail, Seite) nennt fällige und
   überfällige Aufgaben.
-- Ablage: Tabelle `Todo` in der Datenbank des Kontos (`SqliteTodoStore`), Logik in `LifeDashboard.Core/Todos`.
+- Ablage: Tabelle `Todo` in der Datenbank des Kontos (`SqliteTodoStore`), Logik in `LifeDashboard.Core/Todos`
+  (`TodoRecurrence` für die Termine). Spalten `Repeat` (Text, bestehende Aufgaben `None`) und `RepeatAnchor`
+  (Bezugsdatum der Serie) kamen mit Migration 5.
+
+## Gewohnheiten
+Habit-Tracker je Konto unter `/gewohnheiten` (Seitenleiste, am Handy unter „Mehr“ und über die Dashboard-Kachel).
+- Gewohnheit mit Name, optional Emoji und Ziel **täglich** oder **X-mal pro Woche** (1–7). Bearbeiten (⋯): Name,
+  Emoji, Ziel, nach oben/unten verschieben, archivieren. Archivierte behalten ihren Verlauf, lassen sich
+  wiederherstellen oder endgültig löschen (mit Rückfrage).
+- **Abhaken** mit einem Tipp auf den runden Knopf (nochmal tippen nimmt es zurück); „Gestern nachtragen“, falls
+  vergessen. Weiter zurück geht bewusst nicht.
+- Je Gewohnheit: **Serie** (täglich: Tage in Folge; X/Woche: Wochen in Folge mit erreichtem Ziel; ein heute bzw.
+  diese Woche noch offenes Ziel bricht die Serie nicht), Fortschritt der Woche (z. B. 3/4) und eine Punktreihe
+  (7 Tage bzw. 4 Wochen). Wochen beginnen am Montag, „heute“ gilt in der Zeitzone des Servers (`TZ`).
+- **Dashboard:** Kachel „Gewohnheiten“ (nur wenn es welche gibt) mit Abhaken für heute. **Digest** (Push, Mail, Seite)
+  nennt die heute noch offenen, der **Wochenrückblick**, wie viele ihr Wochenziel erreicht haben.
+- Ablage: Tabellen `Habit` und `HabitCheck` (ein Eintrag je Gewohnheit und Tag) in der Datenbank des Kontos
+  (`SqliteHabitStore`), Logik in `LifeDashboard.Core/Habits` (`HabitTracker`). Im Demo-Modus kommen drei
+  Beispiele mit Verlauf dazu.
 
 ## Wochenrückblick
 Einmal pro Woche eine Zusammenfassung per Mail (E-Mail-Bot) und kurz per Push, einzustellen unter
 *Einstellungen → Wochenrückblick* (an/aus, Tag, Uhrzeit; Standard Sonntag 18:00). Vorschau jederzeit unter `/rueckblick`.
 - Inhalt: Sport der Woche (Einheiten, km/Zeit gegen die Ziele, Vergleich zur Vorwoche, Serie, Krafttraining-Volumen,
-  neue Bestwerte), Aufgaben (erledigt, offen, überfällig, nächste Woche fällig), Termine der nächsten Woche je Tag,
+  neue Bestwerte), Aufgaben (erledigt, offen, überfällig, nächste Woche fällig), Gewohnheiten (Ziel erreicht je
+  Gewohnheit), Termine der nächsten Woche je Tag,
   Wetter am Montag, Watchlist.
 - Ab Freitag zeigt er die laufende Woche, Montag bis Donnerstag die vergangene.
 - Dienst `WeeklyReviewScheduler` prüft jede Minute, holt bis zu 2 Stunden nach und schickt je Woche nur einmal.

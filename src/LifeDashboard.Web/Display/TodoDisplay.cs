@@ -28,4 +28,34 @@ public static class TodoDisplay
             _ => date.ToString("ddd dd.MM.", De).Replace("..", ".", StringComparison.Ordinal) + time,
         };
     }
+
+    /// <summary>Auswahl beim Anlegen und Bearbeiten, in dieser Reihenfolge.</summary>
+    public static IReadOnlyList<(TodoRepeat Repeat, string Label)> RepeatChoices { get; } =
+    [
+        (TodoRepeat.None, "Nie"),
+        (TodoRepeat.Daily, "Täglich"),
+        (TodoRepeat.Weekdays, "Werktags (Mo–Fr)"),
+        (TodoRepeat.Weekly, "Wöchentlich"),
+        (TodoRepeat.Monthly, "Monatlich"),
+    ];
+
+    /// <summary>Kurzer Hinweis auf die Wiederholung ("täglich", "jeden Di", "monatlich am 31."), null ohne.</summary>
+    public static string? Repeat(TodoItem todo)
+    {
+        ArgumentNullException.ThrowIfNull(todo);
+        if (!todo.IsRecurring)
+        {
+            return null;
+        }
+
+        var anchor = todo.RepeatAnchor ?? todo.DueDate!.Value;
+        return todo.Repeat switch
+        {
+            TodoRepeat.Daily => "täglich",
+            TodoRepeat.Weekdays => "Mo–Fr",
+            TodoRepeat.Weekly => "jeden " + anchor.ToString("ddd", De).TrimEnd('.'),
+            TodoRepeat.Monthly => $"monatlich am {anchor.Day}.",
+            _ => null,
+        };
+    }
 }

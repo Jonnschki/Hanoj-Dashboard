@@ -16,6 +16,7 @@ public static class Navigation
         new("News", "news", "news", true),
         new("Kalender", "kalender", "calendar", true),
         new("Aufgaben", "aufgaben", "todo", false),
+        new("Gewohnheiten", "gewohnheiten", "habit", false),
         new("Sport", "sport", "sport", false),
         new("Finanzen", "finanzen", "finance", false),
         new("Digest", "digest", "digest", true),

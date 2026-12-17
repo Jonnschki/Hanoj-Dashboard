@@ -161,8 +161,13 @@ public sealed class GraphCalendarProvider(HttpClient http, IAccessTokenSource to
             item["webLink"]?.GetValue<string>());
     }
 
+    /// <summary>True, wenn die Notiz gegenüber der gelesenen Textvorschau nicht geändert wurde (Leerzeichen am Rand egal).</summary>
+    internal static bool BodyUnchanged(string? currentPreview, string? description)
+        => string.Equals((currentPreview ?? string.Empty).Trim(), (description ?? string.Empty).Trim(), StringComparison.Ordinal);
+
     internal static JsonObject ToGraph(CalendarEvent e)
     {
+        ArgumentNullException.ThrowIfNull(e);
         var json = new JsonObject
         {
             ["subject"] = e.Title,
@@ -170,8 +175,12 @@ public sealed class GraphCalendarProvider(HttpClient http, IAccessTokenSource to
             ["location"] = new JsonObject { ["displayName"] = e.Location ?? string.Empty },
             ["showAs"] = e.ShowAs switch { ShowAs.Free => "free", ShowAs.Tentative => "tentative", ShowAs.OutOfOffice => "oof", _ => "busy" },
             ["sensitivity"] = e.Visibility == EventVisibility.Private ? "private" : "normal",
-            ["isReminderOn"] = false, // Spiegelungen sollen nicht doppelt erinnern
         };
+
+        if (e.Origin is not null)
+        {
+            json["isReminderOn"] = false; // Spiegelungen sollen nicht doppelt erinnern; eigene Termine behalten die Outlook-Erinnerung
+        }
 
         switch (e.Schedule)
         {
@@ -202,8 +211,29 @@ public sealed class GraphCalendarProvider(HttpClient http, IAccessTokenSource to
         public Task<Result<WriteReceipt>> CreateAsync(CalendarEvent calendarEvent, CancellationToken cancellationToken = default)
             => WriteAsync(HttpMethod.Post, $"{Api}me/calendars/{Uri.EscapeDataString(NativeId(Calendar))}/events", calendarEvent, cancellationToken);
 
-        public Task<Result<WriteReceipt>> UpdateAsync(string eventId, CalendarEvent calendarEvent, CancellationToken cancellationToken = default)
-            => WriteAsync(HttpMethod.Patch, $"{Api}me/events/{Uri.EscapeDataString(eventId)}", calendarEvent, cancellationToken);
+        public async Task<Result<WriteReceipt>> UpdateAsync(string eventId, CalendarEvent calendarEvent, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(calendarEvent);
+            var url = $"{Api}me/events/{Uri.EscapeDataString(eventId)}";
+            var json = ToGraph(calendarEvent);
+            if (calendarEvent.Origin is null)
+            {
+                // Eigenes Original (im Dashboard bearbeitet): Graph liefert beim Lesen nur eine gekürzte Textvorschau
+                // des Inhalts. Ist die Notiz unverändert, bleibt der Inhalt (evtl. HTML, Teams-Link) unangetastet.
+                var current = await SendAsync(owner.Http, owner.Tokens, HttpMethod.Get, $"{url}?$select=bodyPreview", null, "Microsoft", cancellationToken).ConfigureAwait(false);
+                if (current.IsFailure)
+                {
+                    return Result.Failure<WriteReceipt>(current.Error);
+                }
+
+                if (BodyUnchanged(current.Value?["bodyPreview"]?.GetValue<string>(), calendarEvent.Description))
+                {
+                    json.Remove("body");
+                }
+            }
+
+            return await WriteAsync(HttpMethod.Patch, url, json, cancellationToken).ConfigureAwait(false);
+        }
 
         public async Task<Result> DeleteAsync(string eventId, CancellationToken cancellationToken = default)
         {
@@ -211,9 +241,12 @@ public sealed class GraphCalendarProvider(HttpClient http, IAccessTokenSource to
             return result.IsSuccess ? Result.Success() : Result.Failure(result.Error);
         }
 
-        private async Task<Result<WriteReceipt>> WriteAsync(HttpMethod method, string url, CalendarEvent e, CancellationToken ct)
+        private Task<Result<WriteReceipt>> WriteAsync(HttpMethod method, string url, CalendarEvent e, CancellationToken ct)
+            => WriteAsync(method, url, ToGraph(e), ct);
+
+        private async Task<Result<WriteReceipt>> WriteAsync(HttpMethod method, string url, JsonObject body, CancellationToken ct)
         {
-            var result = await SendAsync(owner.Http, owner.Tokens, method, url, ToGraph(e), "Microsoft", ct, PreferUtc).ConfigureAwait(false);
+            var result = await SendAsync(owner.Http, owner.Tokens, method, url, body, "Microsoft", ct, PreferUtc).ConfigureAwait(false);
             if (result.IsFailure)
             {
                 return Result.Failure<WriteReceipt>(result.Error);

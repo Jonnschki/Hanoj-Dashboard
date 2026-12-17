@@ -15,7 +15,15 @@ public sealed record TodoItem(string Id, string Title, DateOnly? DueDate, TimeOn
     /// <summary>Erinnerung zur Uhrzeit schon verschickt.</summary>
     public bool ReminderSent { get; init; }
 
+    /// <summary>Wiederholung (Standard: keine).</summary>
+    public TodoRepeat Repeat { get; init; } = TodoRepeat.None;
+
+    /// <summary>Bezugsdatum der Serie (Wochentag bzw. Tag im Monat); bleibt beim Verschieben einzelner Termine gleich.</summary>
+    public DateOnly? RepeatAnchor { get; init; }
+
     public bool IsDone => DoneUtc is not null;
+
+    public bool IsRecurring => Repeat != TodoRepeat.None && DueDate is not null;
 
     /// <summary>Fälliger Zeitpunkt in UTC, nur mit Datum und Uhrzeit.</summary>
     public DateTimeOffset? DueUtc(TimeZoneInfo zone)
@@ -35,26 +43,102 @@ public sealed record TodoItem(string Id, string Title, DateOnly? DueDate, TimeOn
         return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, zone), TimeSpan.Zero);
     }
 
-    /// <summary>Neue Aufgabe mit geprüftem Titel. Eine Uhrzeit braucht ein Datum.</summary>
-    public static Result<TodoItem> Create(string? title, DateOnly? dueDate, TimeOnly? dueTime, DateTimeOffset nowUtc)
-        => Validate(title, dueDate, dueTime) is { } error
+    /// <summary>Neue Aufgabe mit geprüftem Titel. Eine Uhrzeit und eine Wiederholung brauchen ein Datum.</summary>
+    public static Result<TodoItem> Create(string? title, DateOnly? dueDate, TimeOnly? dueTime, DateTimeOffset nowUtc, TodoRepeat repeat = TodoRepeat.None)
+        => Validate(title, dueDate, dueTime, repeat) is { } error
             ? Result<TodoItem>.Failure(error)
-            : Result<TodoItem>.Success(new TodoItem(Guid.NewGuid().ToString("N"), title!.Trim(), dueDate, dueTime, nowUtc));
-
-    /// <summary>Neuer Titel bzw. neue Fälligkeit; eine geänderte Fälligkeit erinnert erneut.</summary>
-    public Result<TodoItem> Edit(string? title, DateOnly? dueDate, TimeOnly? dueTime)
-        => Validate(title, dueDate, dueTime) is { } error
-            ? Result<TodoItem>.Failure(error)
-            : Result<TodoItem>.Success(this with
+            : Result<TodoItem>.Success(new TodoItem(Guid.NewGuid().ToString("N"), title!.Trim(), dueDate, dueTime, nowUtc)
             {
-                Title = title!.Trim(),
-                DueDate = dueDate,
-                DueTime = dueTime,
-                ReminderSent = ReminderSent && dueDate == DueDate && dueTime == DueTime,
+                Repeat = repeat,
+                RepeatAnchor = repeat == TodoRepeat.None ? null : dueDate,
             });
 
-    private static Error? Validate(string? title, DateOnly? dueDate, TimeOnly? dueTime)
+    /// <summary>
+    /// Neuer Titel, neue Fälligkeit bzw. Wiederholung (<paramref name="repeat"/> null = unverändert, <see cref="TodoRepeat.None"/>
+    /// beendet die Serie). Eine geänderte Fälligkeit erinnert erneut und wird neues Bezugsdatum der Serie.
+    /// </summary>
+    public Result<TodoItem> Edit(string? title, DateOnly? dueDate, TimeOnly? dueTime, TodoRepeat? repeat = null)
     {
+        var newRepeat = repeat ?? Repeat;
+        if (Validate(title, dueDate, dueTime, newRepeat) is { } error)
+        {
+            return Result<TodoItem>.Failure(error);
+        }
+
+        var keepAnchor = newRepeat == Repeat && dueDate == DueDate && RepeatAnchor is not null;
+        return Result<TodoItem>.Success(this with
+        {
+            Title = title!.Trim(),
+            DueDate = dueDate,
+            DueTime = dueTime,
+            Repeat = newRepeat,
+            RepeatAnchor = newRepeat == TodoRepeat.None ? null : keepAnchor ? RepeatAnchor : dueDate,
+            ReminderSent = ReminderSent && dueDate == DueDate && dueTime == DueTime,
+        });
+    }
+
+    /// <summary>Verschiebt nur diesen Termin (z. B. „Morgen“); die Serie behält ihren Rhythmus.</summary>
+    public TodoItem MoveTo(DateOnly dueDate) => this with
+    {
+        DueDate = dueDate,
+        RepeatAnchor = Repeat == TodoRepeat.None ? null : RepeatAnchor ?? DueDate ?? dueDate,
+        ReminderSent = ReminderSent && dueDate == DueDate,
+    };
+
+    /// <summary>
+    /// Hakt die Aufgabe ab. Bei einer Serie wird dieser Termin als eigene erledigte Aufgabe festgehalten und die Serie
+    /// rückt auf den nächsten Termin, der nicht in der Vergangenheit liegt (keine Flut nachzuholender Kopien).
+    /// </summary>
+    public TodoCompletion Complete(DateTimeOffset nowUtc, TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        if (!IsRecurring)
+        {
+            return new TodoCompletion(this with { DoneUtc = nowUtc }, null);
+        }
+
+        var done = this with { Id = Guid.NewGuid().ToString("N"), Repeat = TodoRepeat.None, RepeatAnchor = null, DoneUtc = nowUtc };
+        return new TodoCompletion(done, NextOccurrence(nowUtc, zone));
+    }
+
+    /// <summary>Überspringt diesen Termin einer Serie ohne ihn abzuhaken; null bei einmaligen Aufgaben.</summary>
+    public TodoItem? Skip(DateTimeOffset nowUtc, TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        return IsRecurring ? NextOccurrence(nowUtc, zone) : null;
+    }
+
+    private TodoItem NextOccurrence(DateTimeOffset nowUtc, TimeZoneInfo zone)
+    {
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(nowUtc, zone).Date);
+        var due = DueDate!.Value;
+        var anchor = RepeatAnchor ?? due;
+
+        // Lange überfällig: erst ab gestern weiterzählen, statt jeden verpassten Termin einzeln durchzugehen.
+        var date = due > today.AddDays(-1) ? due : today.AddDays(-1);
+        TodoItem next;
+        do
+        {
+            date = TodoRecurrence.Next(Repeat, anchor, date);
+            next = this with { DueDate = date, RepeatAnchor = anchor, ReminderSent = false, DoneUtc = null };
+        }
+        while (date < today || next.DueUtc(zone) <= nowUtc);
+
+        return next;
+    }
+
+    private static Error? Validate(string? title, DateOnly? dueDate, TimeOnly? dueTime, TodoRepeat repeat)
+    {
+        if (!Enum.IsDefined(repeat))
+        {
+            return new Error("todo.repeat", "Unbekannte Wiederholung.");
+        }
+
+        if (repeat != TodoRepeat.None && dueDate is null)
+        {
+            return new Error("todo.repeat", "Eine Wiederholung braucht ein Datum.");
+        }
+
         if (string.IsNullOrWhiteSpace(title))
         {
             return new Error("todo.title", "Bitte einen Titel eingeben.");
@@ -68,6 +152,9 @@ public sealed record TodoItem(string Id, string Title, DateOnly? DueDate, TimeOn
         return dueTime is not null && dueDate is null ? new Error("todo.due", "Eine Uhrzeit braucht auch ein Datum.") : null;
     }
 }
+
+/// <summary>Ergebnis von <see cref="TodoItem.Complete"/>: der erledigte Termin und bei Serien der nächste.</summary>
+public sealed record TodoCompletion(TodoItem Done, TodoItem? Next);
 
 /// <summary>Aufgaben für Anzeige, Digest und Erinnerungen geordnet.</summary>
 public sealed record TodoAgenda(

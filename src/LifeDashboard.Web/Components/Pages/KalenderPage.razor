@@ -1,12 +1,153 @@
 @page "/kalender"
+@using LifeDashboard.Core.CalendarEditing
 @inject SyncCoordinator Sync
 @inject IClock Clock
+@inject IJSRuntime JS
 
 <PageTitle>Kalender · Life Dashboard</PageTitle>
 
 <div class="page narrow">
-    <h1 class="page-title">Nächste 14 Tage</h1>
-    <p class="muted">Alle Kalender inkl. geteilter (read-only) Kalender.</p>
+    <div class="cal-head">
+        <div>
+            <h1 class="page-title">Nächste 14 Tage</h1>
+            <p class="muted">Alle Kalender inkl. geteilter (read-only) Kalender. Tippe auf einen Termin für Details.</p>
+        </div>
+        @if (writable is { Count: > 0 } && draft is null)
+        {
+            <button class="btn btn-primary cal-new" type="button" @onclick="StartNewAsync">+ Neuer Termin</button>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(notice))
+    {
+        <p class="notice" role="status">@notice</p>
+    }
+
+    @if (draft is not null)
+    {
+        var d = draft;
+        <Tile Title="@(editing is null ? "Neuer Termin" : "Termin bearbeiten")">
+            <form class="event-form" @onsubmit="SaveAsync">
+                <label class="field">
+                    <span class="field-label">Titel</span>
+                    <input class="input" maxlength="@EventDraft.MaxTitleLength" @bind="d.Title" placeholder="z. B. Arzttermin" />
+                </label>
+
+                @if (editing is null)
+                {
+                    <label class="field">
+                        <span class="field-label">Kalender</span>
+                        <select class="input" @bind="d.CalendarId">
+                            @foreach (var c in writable ?? [])
+                            {
+                                <option value="@c.Id">@c.Name</option>
+                            }
+                        </select>
+                    </label>
+                }
+                else
+                {
+                    <p class="muted">Kalender: @editing.Value.Calendar.Name</p>
+                }
+
+                <label class="switch-row">
+                    <span>Ganztägig</span>
+                    <input class="switch" type="checkbox" role="switch" @bind="d.IsAllDay" />
+                </label>
+
+                <div class="field">
+                    <span class="field-label">Beginn</span>
+                    <div class="when-row @(d.IsAllDay ? "all-day" : "")">
+                        <input class="input" type="date" aria-label="Beginn Datum" @bind:get="d.StartDate" @bind:set="d.ChangeStartDate" />
+                        @if (!d.IsAllDay)
+                        {
+                            <input class="input" type="time" aria-label="Beginn Uhrzeit" @bind:get="d.StartTime" @bind:set="d.ChangeStartTime" />
+                        }
+                    </div>
+                </div>
+
+                <div class="field">
+                    <span class="field-label">Ende</span>
+                    <div class="when-row @(d.IsAllDay ? "all-day" : "")">
+                        <input class="input" type="date" aria-label="Ende Datum" @bind="d.EndDate" />
+                        @if (!d.IsAllDay)
+                        {
+                            <input class="input" type="time" aria-label="Ende Uhrzeit" @bind="d.EndTime" />
+                        }
+                    </div>
+                </div>
+
+                <label class="field">
+                    <span class="field-label">Ort (optional)</span>
+                    <input class="input" maxlength="@EventDraft.MaxTextLength" @bind="d.Location" />
+                </label>
+
+                <label class="field">
+                    <span class="field-label">Notizen (optional)</span>
+                    <textarea class="input event-notes" rows="3" maxlength="@EventDraft.MaxTextLength" @bind="d.Notes"></textarea>
+                </label>
+                @if (editing?.Calendar.Provider == ProviderKind.Microsoft)
+                {
+                    <p class="muted small">Outlook: Geänderte Notizen werden als reiner Text gespeichert (Formatierung geht verloren).</p>
+                }
+
+                @if (!string.IsNullOrEmpty(error))
+                {
+                    <p class="notice notice-error" role="alert">@error</p>
+                }
+
+                @if (confirmDelete)
+                {
+                    <div class="pending-deletes" role="alertdialog" aria-label="Löschen bestätigen">
+                        <p><strong>„@editing?.Event.Title“ wirklich löschen?</strong></p>
+                        <p class="muted">Der Termin wird in deinem Kalender gelöscht. Das lässt sich hier nicht rückgängig machen.</p>
+                        <div class="button-row">
+                            <button class="btn btn-danger" type="button" disabled="@busy" @onclick="DeleteAsync">Ja, löschen</button>
+                            <button class="btn btn-secondary" type="button" disabled="@busy" @onclick="() => confirmDelete = false">Behalten</button>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="button-row event-actions">
+                        <button class="btn btn-primary" type="submit" disabled="@busy">Speichern</button>
+                        <button class="btn btn-secondary" type="button" disabled="@busy" @onclick="Close">Abbrechen</button>
+                        @if (editing is not null)
+                        {
+                            <button class="btn btn-danger-text event-delete" type="button" disabled="@busy" @onclick="() => confirmDelete = true">Löschen …</button>
+                        }
+                    </div>
+                }
+            </form>
+        </Tile>
+    }
+    else if (viewing is { } v)
+    {
+        <Tile Title="Termin">
+            <div class="event-detail">
+                <strong class="event-detail-title">@v.Event.Title</strong>
+                <span>@EventItem.From(v.Calendar, v.Event, includeDate: true).When</span>
+                <span class="muted">@v.Calendar.Name</span>
+                @if (!string.IsNullOrWhiteSpace(v.Event.Location))
+                {
+                    <span>Ort: @v.Event.Location</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(v.Event.Description))
+                {
+                    <p class="description">@v.Event.Description</p>
+                }
+                <p class="notice">@EventEditor.ReadOnlyHint(EventEditor.Editability(v.Calendar, v.Event))</p>
+                <div class="button-row">
+                    <button class="btn btn-secondary" type="button" @onclick="Close">Schließen</button>
+                </div>
+            </div>
+        </Tile>
+    }
+
+    @if (writable is { Count: 0 } && days is not null)
+    {
+        <p class="muted small">Termine anlegen geht, sobald ein eigener Google- oder Outlook-Kalender verbunden ist (Einstellungen).</p>
+    }
 
     @if (days is null)
     {
@@ -22,14 +163,17 @@
         {
             <Tile Title="@day.Title">
                 <ul class="list">
-                    @foreach (var e in day.Items)
+                    @foreach (var row in day.Rows)
                     {
-                        <li class="event">
-                            <span class="muted when">@e.When</span>
-                            <span class="event-body">
-                                <strong>@e.Title</strong>
-                                <span class="meta"><span class="muted">@e.CalendarName</span> <span class="badge">@e.Badge</span></span>
-                            </span>
+                        var e = row.Item;
+                        <li>
+                            <button class="event event-button" type="button" @onclick="() => OpenAsync(row)">
+                                <span class="muted when">@e.When</span>
+                                <span class="event-body">
+                                    <strong>@e.Title</strong>
+                                    <span class="meta"><span class="muted">@e.CalendarName</span> <span class="badge">@e.Badge</span></span>
+                                </span>
+                            </button>
                         </li>
                     }
                 </ul>
@@ -39,9 +183,21 @@
 </div>
 
 @code {
-    private sealed record DayGroup(string Title, IReadOnlyList<EventItem> Items);
+    private sealed record Row(EventItem Item, CalendarInfo Calendar, CalendarEvent Event);
+
+    private sealed record DayGroup(string Title, IReadOnlyList<Row> Rows);
 
     private List<DayGroup>? days;
+    private IReadOnlyList<CalendarInfo>? writable;
+
+    // Formular (neu oder bearbeiten) bzw. Nur-Ansicht für fremde Termine und Spiegelungen.
+    private EventDraft? draft;
+    private (CalendarInfo Calendar, CalendarEvent Event)? editing;
+    private (CalendarInfo Calendar, CalendarEvent Event)? viewing;
+    private bool confirmDelete;
+    private bool busy;
+    private string? error;
+    private string? notice;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -50,11 +206,128 @@
             return;
         }
 
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        writable = await Sync.GetWritableCalendarsAsync();
         var events = await Sync.GetEventsAsync(DateRange.Around(Clock.UtcNow, TimeSpan.FromDays(1), TimeSpan.FromDays(14)));
         days = events
             .GroupBy(e => e.Event.Schedule.SortKeyUtc.ToLocalTime().Date)
-            .Select(g => new DayGroup(g.Key.ToString("dddd, d. MMMM", CultureInfo.GetCultureInfo("de-AT")), g.Select(x => EventItem.From(x.Calendar, x.Event, includeDate: false)).ToList()))
+            .Select(g => new DayGroup(
+                g.Key.ToString("dddd, d. MMMM", CultureInfo.GetCultureInfo("de-AT")),
+                g.Select(x => new Row(EventItem.From(x.Calendar, x.Event, includeDate: false), x.Calendar, x.Event)).ToList()))
             .ToList();
-        StateHasChanged();
+    }
+
+    private async Task StartNewAsync()
+    {
+        Reset();
+        draft = await Sync.NewEventDraftAsync();
+        await ScrollUpAsync();
+    }
+
+    private async Task OpenAsync(Row row)
+    {
+        Reset();
+        if (EventEditor.Editability(row.Calendar, row.Event) == EventEditability.Editable)
+        {
+            editing = (row.Calendar, row.Event);
+            draft = EventEditor.DraftFrom(row.Event, Clock.LocalTimeZone);
+        }
+        else
+        {
+            viewing = (row.Calendar, row.Event);
+        }
+
+        await ScrollUpAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (draft is null || busy)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            var result = editing is { } e
+                ? await Sync.UpdateEventAsync(e.Event, draft)
+                : await Sync.CreateEventAsync(draft);
+            if (result.IsFailure)
+            {
+                error = result.Error.Message;
+                return;
+            }
+
+            var created = editing is null;
+            Reset();
+            notice = created
+                ? $"„{result.Value.Title}“ angelegt. Der nächste Sync spiegelt ihn wie jeden anderen Termin."
+                : $"„{result.Value.Title}“ gespeichert.";
+            await LoadAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (editing is not { } e || busy)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            var result = await Sync.DeleteEventAsync(e.Event);
+            if (result.IsFailure)
+            {
+                error = result.Error.Message;
+                confirmDelete = false;
+                return;
+            }
+
+            Reset();
+            notice = $"„{e.Event.Title}“ gelöscht.";
+            await LoadAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Close() => Reset();
+
+    private void Reset()
+    {
+        draft = null;
+        editing = null;
+        viewing = null;
+        confirmDelete = false;
+        error = null;
+        notice = null;
+    }
+
+    private async Task ScrollUpAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("scrollTo", 0, 0);
+        }
+        catch (JSDisconnectedException)
+        {
+            // Verbindung weg: egal, nur Komfort.
+        }
     }
 }

@@ -340,6 +340,35 @@ h1:focus { outline: none; }
 }
 .row-action { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
+/* Kalender: Termine antippen, anlegen und bearbeiten */
+.cal-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 16px; }
+.cal-head > div { min-width: 0; }
+.cal-head .muted { margin: 0; }
+.event-button {
+    width: 100%; min-height: 44px; margin: 0; padding: 0; border: 0; background: none;
+    font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-sm);
+    transition: opacity var(--fast);
+}
+.event-button:active { opacity: 0.6; }
+.event-form { display: flex; flex-direction: column; gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field-label { font-weight: 600; font-size: 14px; }
+.when-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; }
+.when-row.all-day { grid-template-columns: minmax(0, 1fr); }
+.when-row .input { min-width: 0; display: block; }
+.event-notes { resize: vertical; min-height: 84px; }
+.event-actions { align-items: center; }
+.event-actions .btn { min-height: 48px; }
+.event-delete { background: none; margin-left: auto; }
+.event-detail { display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
+.event-detail-title { font-size: 18px; }
+.event-detail .notice { margin-top: 6px; }
+@media (max-width: 599px) {
+    .cal-new { width: 100%; }
+    .event-actions .btn-primary, .event-actions .btn-secondary { flex: 1 1 120px; }
+    .event-delete { margin-left: 0; width: 100%; }
+}
+
 .quotes { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
 .quotes th { text-align: left; font-weight: 500; padding: 6px 0; }
 .quotes td { text-align: right; padding: 6px 0 6px 10px; white-space: nowrap; }
@@ -628,7 +657,14 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { font: inherit; font-size: 13px; border: 0; border-radius: 999px; padding: 5px 12px; background: var(--fill); color: var(--text); cursor: pointer; transition: background var(--fast), color var(--fast); }
 .chip.active { background: var(--primary); color: #fff; }
-.todo-list > li.todo { display: flex; align-items: center; gap: 10px; }
+.todo-list > li.todo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.todo-open { font: inherit; color: inherit; text-align: left; background: none; border: 0; padding: 4px 0; cursor: pointer; }
+.todo-repeat { white-space: nowrap; color: var(--primary); }
+.repeat-chips { align-items: center; }
+.repeat-label { width: 100%; }
+.todo-edit { padding: 4px 0; }
+.todo-edit-actions, .todo-confirm { display: flex; flex-wrap: wrap; gap: 8px; }
+.todo-confirm { flex-basis: 100%; justify-content: flex-end; }
 .todo input[type="checkbox"] { width: 22px; height: 22px; flex: none; accent-color: var(--primary); cursor: pointer; }
 .todo-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .todo.done .todo-text { text-decoration: line-through; color: var(--muted); }
@@ -636,6 +672,61 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 .tile.overdue .tile-title { color: var(--negative); }
 .todo-mini { list-style: none; margin: 6px 0 0; padding: 0; font-size: 14px; }
 .todo-mini li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Gewohnheiten */
+.habit-list > li.habit { display: flex; flex-direction: column; gap: 6px; }
+.habit-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.habit-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.habit-name { font-weight: 600; }
+.habit-extra { padding-left: 62px; }
+.habit-form { display: flex; flex-direction: column; gap: 10px; }
+.habit-edit { padding: 12px; border-radius: var(--radius-md); background: var(--fill); animation: appear var(--medium) var(--ease) both; }
+.habit-emoji-input { max-width: 180px; }
+.habit-times .chip { min-width: 40px; }
+.habit-archive summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.habit-archived { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* Runder Abhak-Knopf: 50 px (Dashboard 44 px), abgehakt grün mit kleinem Federn und Ring */
+.habit-toggle {
+    position: relative;
+    flex: none;
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    border: 2px solid var(--fill-strong);
+    background: var(--fill);
+    color: var(--text);
+    font: inherit;
+    font-size: 22px;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background var(--medium) var(--ease), border-color var(--medium) var(--ease), transform var(--fast) var(--ease);
+}
+.habit-toggle:active { transform: scale(0.9); }
+.habit-toggle.done { background: var(--positive); border-color: var(--positive); color: #fff; font-weight: 700; }
+/* Animation nur direkt nach dem Antippen (Klasse "just"), nicht bei jedem Laden */
+.habit-toggle.done.just .habit-toggle-face { animation: pop var(--slow) var(--spring); }
+.habit-toggle.done.just::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--positive); animation: habit-ring var(--slow) var(--ease) forwards; pointer-events: none; }
+.habit-toggle.small { width: 44px; height: 44px; font-size: 19px; }
+@keyframes habit-ring { from { transform: scale(1); opacity: 0.7; } to { transform: scale(1.45); opacity: 0; } }
+
+/* Punktreihe: 7 Tage bzw. 4 Wochen */
+.habit-dots { display: flex; gap: 6px; margin-top: 4px; }
+.habit-day { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 22px; }
+.habit-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--fill-strong); transition: background var(--medium) var(--ease), transform var(--medium) var(--spring); }
+.habit-day.on .habit-dot { background: var(--positive); }
+.habit-day.part .habit-dot { background: color-mix(in srgb, var(--positive) 40%, var(--fill-strong)); }
+.habit-day.today .habit-dot { box-shadow: 0 0 0 2px var(--tile-solid), 0 0 0 3.5px var(--primary); }
+.habit-day-label { font-size: 10px; color: var(--muted); }
+
+/* Dashboard-Kachel */
+.habit-mini { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.habit-mini li { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.habit-mini .habit-body { font-size: 15px; color: inherit; text-decoration: none; }
+.habit-mini .habit-body .truncate { font-weight: 600; }
 
 /* Wetter */
 .weather-hint { margin-top: 4px; }
@@ -708,6 +799,8 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 @media (pointer: coarse) {
     .btn-small { min-height: 44px; padding: 6px 14px; }
     .chip { min-height: 40px; padding: 8px 14px; }
+    .todo-add .chip { min-height: 44px; }
+    .todo-open { min-height: 44px; }
     .icon-button { min-width: 44px; min-height: 44px; }
     .link-button { padding: 10px 0; }
     .source-chip span { min-height: 40px; padding: 9px 15px; }

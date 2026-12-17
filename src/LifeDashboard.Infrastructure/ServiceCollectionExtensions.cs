@@ -197,10 +197,13 @@ public static class ServiceCollectionExtensions
         var app = configuration.GetSection(AppOptions.Section).Get<AppOptions>() ?? new AppOptions();
         if (app.UseDemoData)
         {
+            services.AddSingleton<HabitDemoSeed>(); // Beispiel-Gewohnheiten beim ersten Zugriff auf eine leere Tabelle
+            services.AddSingleton<Persistence.SqliteHabitStore>();
             services.AddSingleton<IActivityProvider, DemoActivityProvider>();
             return services;
         }
 
+        services.AddSingleton(sp => new Persistence.SqliteHabitStore(sp.GetRequiredService<Persistence.SqliteDatabase>()));
         AddAccounts(services, configuration, signIn);
         services.AddHttpClient("strava", (sp, client) => client.BaseAddress = sp.GetRequiredService<IOptions<StravaOptions>>().Value.BaseAddress)
             .AddStandardResilienceHandler(); // Polly v8: Retry (exp. Backoff + Jitter, beachtet Retry-After), Circuit Breaker, Timeouts

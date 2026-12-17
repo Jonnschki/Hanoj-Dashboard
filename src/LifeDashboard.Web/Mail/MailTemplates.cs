@@ -71,7 +71,7 @@ public static class MailTemplates
         return new("Testnachricht vom Life Dashboard", Layout("Alles bereit ✓", body), $"Der E-Mail-Bot funktioniert. Gesendet am {when}.");
     }
 
-    /// <summary>Wochenrückblick: Sport, Aufgaben, kommende Woche, Wetter, Märkte.</summary>
+    /// <summary>Wochenrückblick: Sport, Aufgaben, Gewohnheiten, kommende Woche, Wetter, Märkte.</summary>
     public static MailContent WeeklyReview(WeeklyReview review, Uri? dashboard)
     {
         ArgumentNullException.ThrowIfNull(review);
@@ -114,6 +114,16 @@ public static class MailTemplates
         foreach (var todo in review.TodosNextWeek.Take(8))
         {
             Line($"☐ {todo.Title} – {todo.DueDate!.Value.ToString("ddd d.M.", De)}");
+        }
+
+        if (review.HabitText is { } habitText)
+        {
+            Section("Gewohnheiten");
+            Line(habitText);
+            foreach (var h in review.Habits)
+            {
+                Line($"{(h.GoalMet ? "✓" : "○")} {HabitDisplay.Name(h.Habit)} – {h.Count}/{h.Goal}");
+            }
         }
 
         Section("Nächste Woche");
@@ -229,6 +239,17 @@ public static class MailTemplates
                 var when = TodoDisplay.Due(todo, today);
                 html.Append(CultureInfo.InvariantCulture, $"<p style=\"margin:0 0 8px\">☐ <strong>{Encode(todo.Title)}</strong> <span style=\"color:{(todo.DueDate < today ? "#D70015" : "#8E8E93")};font-size:13px\">· {Encode(when)}</span></p>");
                 text.Append(CultureInfo.InvariantCulture, $"[ ] {todo.Title} ({when})\n");
+            }
+        }
+
+        if (content.OpenHabits.Count > 0)
+        {
+            html.Append(Heading("Gewohnheiten · heute offen"));
+            text.Append("\nGEWOHNHEITEN (HEUTE OFFEN)\n");
+            foreach (var habit in content.OpenHabits)
+            {
+                html.Append(CultureInfo.InvariantCulture, $"<p style=\"margin:0 0 8px\">○ {Encode(HabitDisplay.Name(habit.Habit))}</p>");
+                text.Append(CultureInfo.InvariantCulture, $"( ) {HabitDisplay.Name(habit.Habit)}\n");
             }
         }
 
