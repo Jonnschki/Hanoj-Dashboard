@@ -25,7 +25,17 @@ public sealed record OAuthSettings(
     string? ClientSecret,
     string Scope,
     bool UsePkce,
-    IReadOnlyDictionary<string, string> ExtraAuthorizeParameters);
+    IReadOnlyDictionary<string, string> ExtraAuthorizeParameters)
+{
+    /// <summary>
+    /// Mindestens eine dieser Berechtigungen muss tatsächlich erteilt sein (Google und Strava lassen einzelne Häkchen
+    /// auf der Zustimmungsseite abwählen). Leer = keine Prüfung.
+    /// </summary>
+    public IReadOnlyList<string> RequiredScopeAnyOf { get; init; } = [];
+
+    /// <summary>Hinweis an den Nutzer, wenn die nötige Berechtigung fehlt.</summary>
+    public string? MissingScopeHint { get; init; }
+}
 
 /// <summary>Eine laufende Login-Anfrage: Login-URL plus die Werte, die bei der Rückleitung geprüft bzw. mitgeschickt werden.</summary>
 /// <param name="AuthorizeUrl">Login-Seite des Anbieters inkl. Parameter.</param>
@@ -148,7 +158,14 @@ public sealed class OAuthSession(
         ArgumentNullException.ThrowIfNull(callbackParameters);
         if (callbackParameters.TryGetValue("error", out var error))
         {
-            return Result.Failure<CalendarAccount>(new Error("auth.denied", $"{_settings.Kind}: Anmeldung abgelehnt ({error})."));
+            if (error == "access_denied")
+            {
+                return Result.Failure<CalendarAccount>(new Error("auth.denied", $"{_settings.Kind}: Anmeldung abgebrochen, es wurde nichts verbunden."));
+            }
+
+            // error_description enthält keine Tokens, hilft aber bei Einrichtungsfehlern (z. B. Microsoft „AADSTS…“).
+            var description = callbackParameters.TryGetValue("error_description", out var d) && !string.IsNullOrWhiteSpace(d) ? $": {Shorten(d)}" : string.Empty;
+            return Result.Failure<CalendarAccount>(new Error("auth.denied", $"{_settings.Kind}: Anmeldung abgelehnt ({Shorten(error)}{description})."));
         }
 
         // Schutz gegen untergeschobene Antworten (CSRF).
@@ -175,13 +192,21 @@ public sealed class OAuthSession(
             form["code_verifier"] = request.CodeVerifier;
         }
 
-        var tokens = await RequestTokensAsync(form, previousRefreshToken: null, ct).ConfigureAwait(false);
+        var tokens = await RequestTokensAsync(form, previousRefreshToken: null, ct, signIn: true).ConfigureAwait(false);
         if (tokens.IsFailure)
         {
             return Result.Failure<CalendarAccount>(tokens.Error);
         }
 
-        var token = tokens.Value;
+        // Erteilte Berechtigungen: aus der Token-Antwort (Google, Microsoft), sonst aus der Rückleitung (Strava).
+        var granted = tokens.Value.GrantedScope ?? callbackParameters.GetValueOrDefault("scope");
+        if (!HasRequiredScope(granted))
+        {
+            logger.LogWarning("{Provider}: Nötige Berechtigung nicht erteilt", _settings.Kind);
+            return Result.Failure<CalendarAccount>(new Error("auth.scope", $"{_settings.Kind}: {_settings.MissingScopeHint ?? "Nötige Berechtigung nicht erteilt. Bitte erneut verbinden und alle Häkchen setzen."}"));
+        }
+
+        var token = tokens.Value.Tokens;
         if (token.AccountName is null && ResolveAccountName is not null)
         {
             token = token with { AccountName = await ResolveAccountName(token.AccessToken, ct).ConfigureAwait(false) };
@@ -238,7 +263,8 @@ public sealed class OAuthSession(
                 return Result.Failure<string>(refreshed.Error);
             }
 
-            await SaveAsync(refreshed.Value with { AccountName = refreshed.Value.AccountName ?? _tokens.AccountName }).ConfigureAwait(false);
+            var renewed = refreshed.Value.Tokens;
+            await SaveAsync(renewed with { AccountName = renewed.AccountName ?? _tokens.AccountName }).ConfigureAwait(false);
             return Result.Success(_tokens!.AccessToken);
         }
         finally
@@ -247,7 +273,7 @@ public sealed class OAuthSession(
         }
     }
 
-    private async Task<Result<OAuthTokens>> RequestTokensAsync(Dictionary<string, string> form, string? previousRefreshToken, CancellationToken ct)
+    private async Task<Result<TokenResponse>> RequestTokensAsync(Dictionary<string, string> form, string? previousRefreshToken, CancellationToken ct, bool signIn = false)
     {
         try
         {
@@ -256,26 +282,83 @@ public sealed class OAuthSession(
             var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                // Antwort NICHT loggen (kann Tokens enthalten), nur den Status.
-                logger.LogWarning("{Provider}: Token-Anfrage fehlgeschlagen (HTTP {Status})", _settings.Kind, (int)response.StatusCode);
-                return Result.Failure<OAuthTokens>(new Error("auth.not_connected", $"{_settings.Kind}: Anmeldung abgelaufen oder widerrufen. Bitte in den Einstellungen neu verbinden."));
+                // Antwort NICHT loggen, nur Status und Fehlercode (Fehlerantworten enthalten keine Tokens, der Code hilft bei der Einrichtung).
+                var code = ErrorCode(body);
+                logger.LogWarning("{Provider}: Token-Anfrage fehlgeschlagen (HTTP {Status}, {Error})", _settings.Kind, (int)response.StatusCode, code ?? "ohne Fehlercode");
+                return Result.Failure<TokenResponse>(signIn
+                    ? new Error("auth.failed", $"{_settings.Kind}: Anmeldung fehlgeschlagen ({code ?? $"HTTP {(int)response.StatusCode}"}). {SignInHint(code)}")
+                    : new Error("auth.not_connected", $"{_settings.Kind}: Anmeldung abgelaufen oder widerrufen. Bitte in den Einstellungen neu verbinden."));
             }
 
             using var json = JsonDocument.Parse(body);
             var root = json.RootElement;
             var access = root.GetProperty("access_token").GetString()!;
-            var refresh = root.TryGetProperty("refresh_token", out var r) ? r.GetString() : previousRefreshToken;
+            var refresh = root.TryGetProperty("refresh_token", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : previousRefreshToken;
             var expires = root.TryGetProperty("expires_at", out var at) && at.ValueKind == JsonValueKind.Number
                 ? DateTimeOffset.FromUnixTimeSeconds(at.GetInt64())
-                : clock.UtcNow.AddSeconds(root.TryGetProperty("expires_in", out var inSec) ? inSec.GetInt32() : 3600);
-            return Result.Success(new OAuthTokens(access, refresh, expires, AccountNameFromTokenResponse?.Invoke(root)));
+                : clock.UtcNow.AddSeconds(root.TryGetProperty("expires_in", out var inSec) && inSec.ValueKind == JsonValueKind.Number ? inSec.GetInt32() : 3600);
+            var scope = root.TryGetProperty("scope", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null;
+            return Result.Success(new TokenResponse(new OAuthTokens(access, refresh, expires, AccountNameFromTokenResponse?.Invoke(root)), scope));
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException)
         {
             logger.LogWarning("{Provider}: Token-Anfrage nicht möglich ({Type})", _settings.Kind, ex.GetType().Name);
-            return Result.Failure<OAuthTokens>(Errors.ProviderFailure(_settings.Kind.ToString(), "Anmeldeserver nicht erreichbar."));
+            return Result.Failure<TokenResponse>(Errors.ProviderFailure(_settings.Kind.ToString(), "Anmeldeserver nicht erreichbar."));
         }
     }
+
+    private static readonly string[] ErrorFields = ["error", "message"];
+
+    /// <summary>Fehlercode einer Token-Fehlerantwort: <c>error</c> (OAuth-Standard) bzw. <c>message</c> (Strava).</summary>
+    private static string? ErrorCode(string body)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(body);
+            var root = json.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            foreach (var name in ErrorFields)
+            {
+                if (root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString()))
+                {
+                    return Shorten(value.GetString()!, 60);
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // keine JSON-Antwort
+        }
+
+        return null;
+    }
+
+    private static string SignInHint(string? code) => code switch
+    {
+        "invalid_client" or "unauthorized_client" => "Client-ID und Client-Secret in der .env prüfen (beim Secret den Wert, nicht die ID kopieren), danach die App neu starten.",
+        "invalid_grant" => "Code abgelaufen oder Rückleitungsadresse passt nicht. Bitte erneut verbinden; PUBLIC_BASE_URL muss genau zur eingetragenen Rückleitungsadresse passen.",
+        "redirect_uri_mismatch" or "invalid_request" => "Rückleitungsadresse (genau PUBLIC_BASE_URL + /konten/<anbieter>/callback) und Client-Secret prüfen.",
+        _ => "Einrichtung prüfen (docs/WEB.md, „Konten verbinden“).",
+    };
+
+    private bool HasRequiredScope(string? granted)
+    {
+        if (_settings.RequiredScopeAnyOf.Count == 0 || granted is null)
+        {
+            return true; // nichts zu prüfen bzw. Anbieter meldet die erteilten Berechtigungen nicht
+        }
+
+        var parts = granted.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return _settings.RequiredScopeAnyOf.Any(required => parts.Contains(required, StringComparer.OrdinalIgnoreCase));
+    }
+
+    private static string Shorten(string text, int max = 200) => text.Length <= max ? text : text[..max] + "…";
+
+    private sealed record TokenResponse(OAuthTokens Tokens, string? GrantedScope);
 
     private async Task EnsureLoadedAsync()
     {

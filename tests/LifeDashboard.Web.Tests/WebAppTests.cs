@@ -259,6 +259,23 @@ public sealed class PublicBaseUrlTests
         response.Headers.Location!.ToString().Should().Be("https://server.tailnet-name.ts.net:8443/konten/google/verbinden");
     }
 
+    /// <summary>Meldet der Proxy Schema oder Port anders, darf keine Weiterleitungsschleife entstehen (Cookies hängen nur am Hostnamen).</summary>
+    [Fact]
+    public async Task Connect_on_same_host_with_other_scheme_goes_to_provider()
+    {
+        using var factory = new DashboardFactory
+        {
+            PublicBaseUrl = "https://dashboard.tailnet-name.ts.net",
+            BaseAddress = new Uri("http://dashboard.tailnet-name.ts.net:8080"),
+        };
+        var client = await factory.SignedInClientAsync();
+
+        var response = await client.GetAsync("/konten/google/verbinden");
+
+        response.Headers.Location!.ToString().Should().StartWith("https://accounts.google.com/")
+            .And.Contain(Uri.EscapeDataString("https://dashboard.tailnet-name.ts.net/konten/google/callback"));
+    }
+
     /// <summary>Eigenes Gerät im Tailnet: feste Adresse ohne Port, Aufruf über genau diese Adresse.</summary>
     [Fact]
     public async Task Connect_on_public_base_url_without_port_goes_to_provider()

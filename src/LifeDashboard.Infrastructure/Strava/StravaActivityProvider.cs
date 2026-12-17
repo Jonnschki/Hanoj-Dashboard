@@ -173,7 +173,12 @@ public static class StravaOAuth
         clientSecret,
         "read,activity:read_all",
         UsePkce: false,
-        new Dictionary<string, string> { ["approval_prompt"] = "auto" });
+        new Dictionary<string, string> { ["approval_prompt"] = "auto" })
+    {
+        // Strava lässt einzelne Häkchen abwählen; ohne Aktivitäten-Zugriff kommen keine Daten.
+        RequiredScopeAnyOf = ["activity:read_all", "activity:read"],
+        MissingScopeHint = "Kein Zugriff auf die Aktivitäten erlaubt. Bitte erneut verbinden und auf der Strava-Seite das Häkchen bei den Aktivitäten setzen.",
+    };
 
     public static string? AthleteName(System.Text.Json.JsonElement tokenResponse)
         => tokenResponse.TryGetProperty("athlete", out var a) && a.ValueKind == System.Text.Json.JsonValueKind.Object
