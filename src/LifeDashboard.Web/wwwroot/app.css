@@ -628,7 +628,14 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { font: inherit; font-size: 13px; border: 0; border-radius: 999px; padding: 5px 12px; background: var(--fill); color: var(--text); cursor: pointer; transition: background var(--fast), color var(--fast); }
 .chip.active { background: var(--primary); color: #fff; }
-.todo-list > li.todo { display: flex; align-items: center; gap: 10px; }
+.todo-list > li.todo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.todo-open { font: inherit; color: inherit; text-align: left; background: none; border: 0; padding: 4px 0; cursor: pointer; }
+.todo-repeat { white-space: nowrap; color: var(--primary); }
+.repeat-chips { align-items: center; }
+.repeat-label { width: 100%; }
+.todo-edit { padding: 4px 0; }
+.todo-edit-actions, .todo-confirm { display: flex; flex-wrap: wrap; gap: 8px; }
+.todo-confirm { flex-basis: 100%; justify-content: flex-end; }
 .todo input[type="checkbox"] { width: 22px; height: 22px; flex: none; accent-color: var(--primary); cursor: pointer; }
 .todo-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .todo.done .todo-text { text-decoration: line-through; color: var(--muted); }
@@ -708,6 +715,8 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 @media (pointer: coarse) {
     .btn-small { min-height: 44px; padding: 6px 14px; }
     .chip { min-height: 40px; padding: 8px 14px; }
+    .todo-add .chip { min-height: 44px; }
+    .todo-open { min-height: 44px; }
     .icon-button { min-width: 44px; min-height: 44px; }
     .link-button { padding: 10px 0; }
     .source-chip span { min-height: 40px; padding: 9px 15px; }

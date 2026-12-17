@@ -359,11 +359,26 @@ Einfache To-do-Liste je Konto unter `/aufgaben` (Seitenleiste „Aufgaben“, am
 - Aufgabe mit Titel, optional Datum und Uhrzeit. Gruppiert nach Überfällig, Heute, Demnächst, Ohne Datum.
   Abhaken, „Morgen“ (verschieben) und Löschen direkt in der Liste; Erledigte bleiben 7 Tage sichtbar und werden nach
   30 Tagen gelöscht.
+- **Bearbeiten:** Antippen einer Aufgabe öffnet Titel, Datum, Uhrzeit und Wiederholung direkt in der Liste.
+- **Wiederkehrende Aufgaben:** beim Anlegen oder Bearbeiten „Wiederholen“ wählen: Nie (Standard), Täglich,
+  Werktags (Mo–Fr), Wöchentlich (gleicher Wochentag) oder Monatlich (gleicher Tag; 29.–31. in kürzeren Monaten am
+  Monatsletzten, danach wieder am gewünschten Tag). Braucht ein Datum; in der Liste steht z. B. „🔁 jeden Do“.
+  - Abhaken legt diesen Termin als erledigte Aufgabe ab und schiebt die Serie auf den nächsten Termin, gerechnet ab
+    dem Fälligkeitsdatum (nicht ab dem Abhaken). War sie lange überfällig, springt sie auf den nächsten Termin, der
+    nicht in der Vergangenheit liegt (mit Uhrzeit: nicht schon vorbei); es entstehen keine nachzuholenden Kopien.
+    Die Uhrzeit bleibt gleich (lokal, auch über die Zeitumstellung), die Erinnerung kommt beim nächsten Termin erneut.
+  - „Morgen“ verschiebt nur diesen Termin, die Serie behält ihren Wochen- bzw. Monatstag. Ein neues Datum beim
+    Bearbeiten legt den Rhythmus dagegen neu fest.
+  - ✕ fragt nach: „Diesmal überspringen“ (nächster Termin ohne Abhaken) oder „Serie löschen“. Beenden ohne Löschen:
+    bearbeiten → „Nie“. Erledigte Termine bleiben als normale Aufgaben stehen; „Wieder öffnen“ macht daraus eine
+    einzelne Aufgabe, die Serie läuft unverändert weiter.
 - **Erinnerung:** Aufgaben mit Uhrzeit schicken zur fälligen Zeit einen Push (Dienst `TodoReminderService`, prüft jede
   Minute, holt nach einem Neustart bis zu 2 Stunden nach, jede Aufgabe nur einmal; neue Fälligkeit = neue Erinnerung).
 - **Dashboard und Digest:** Kachel „Aufgaben“ mit den heute fälligen; Digest (Push, Mail, Seite) nennt fällige und
   überfällige Aufgaben.
-- Ablage: Tabelle `Todo` in der Datenbank des Kontos (`SqliteTodoStore`), Logik in `LifeDashboard.Core/Todos`.
+- Ablage: Tabelle `Todo` in der Datenbank des Kontos (`SqliteTodoStore`), Logik in `LifeDashboard.Core/Todos`
+  (`TodoRecurrence` für die Termine). Spalten `Repeat` (Text, bestehende Aufgaben `None`) und `RepeatAnchor`
+  (Bezugsdatum der Serie) kamen mit Migration 5.
 
 ## Wochenrückblick
 Einmal pro Woche eine Zusammenfassung per Mail (E-Mail-Bot) und kurz per Push, einzustellen unter

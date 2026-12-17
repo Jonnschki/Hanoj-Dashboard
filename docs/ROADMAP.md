@@ -14,6 +14,7 @@
 | 7 | **Daily Digest**: Windows-Benachrichtigung zur eingestellten Uhrzeit (solange die App läuft bzw. beim ersten Start danach), mit Schlagzeilen. Web: Push zu mehreren Uhrzeiten, Quellen und Themen wählbar | ✅ Windows · Web (iPhone per Push) |
 | 8 | **Windows-Release**: eigenständiges Paket, Installations-/Deinstallationsskript, Startmenü | ✅ erledigt |
 | 10 | **Web-Version** für den eigenen Server: Blazor (`src/LifeDashboard.Web`), Login für einen Benutzer, OAuth über Web-Rückleitung, Tokens verschlüsselt, Docker-Stack mit Caddy auf 8443, nächtliches Backup, `deploy/`-Skripte ([docs/WEB.md](WEB.md)) | ✅ lokal getestet; Einrichtung auf dem Server und echte Logins offen |
+| 11 | **Aufgaben** (Web): To-do-Liste mit Push-Erinnerung zur Uhrzeit, Dashboard-Kachel, Digest; wiederkehrende Aufgaben (täglich, Mo–Fr, wöchentlich, monatlich), Bearbeiten in der Liste | ✅ erledigt |
 | 9 | **iPhone**: TestFlight-Pipeline (GitHub Actions auf macOS) oder lokaler Mac-Build; MSAL-/OAuth-Callbacks für iOS, `UNUserNotificationCenter` | ⏳ wartet auf Entscheidung Mac/Apple-Developer-Account |
 
 ## Offene Punkte

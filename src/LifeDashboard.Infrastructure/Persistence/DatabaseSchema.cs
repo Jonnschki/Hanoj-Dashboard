@@ -110,6 +110,12 @@ public static class DatabaseSchema
             """,
             "CREATE INDEX IX_BankTransaction_Date ON BankTransaction (Date)",
         ],
+
+        // Version 5: wiederkehrende Aufgaben. Rhythmus als Text (bestehende Aufgaben "None") und Bezugsdatum der Serie.
+        [
+            "ALTER TABLE Todo ADD COLUMN Repeat TEXT NOT NULL DEFAULT 'None'",
+            "ALTER TABLE Todo ADD COLUMN RepeatAnchor TEXT NULL",
+        ],
     ];
 
     /// <summary>Aktuelle Zielversion.</summary>

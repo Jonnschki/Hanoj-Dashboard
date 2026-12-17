@@ -20,9 +20,11 @@
             <div class="chips">
                 <button type="button" class="chip @(newDate == Today ? "active" : "")" @onclick="() => newDate = Today">Heute</button>
                 <button type="button" class="chip @(newDate == Today.AddDays(1) ? "active" : "")" @onclick="() => newDate = Today.AddDays(1)">Morgen</button>
-                <button type="button" class="chip @(newDate is null ? "active" : "")" @onclick="() => { newDate = null; newTime = null; }">Ohne Datum</button>
+                <button type="button" class="chip @(newDate is null ? "active" : "")" @onclick="() => { newDate = null; newTime = null; newRepeat = TodoRepeat.None; }">Ohne Datum</button>
             </div>
-            <p class="muted small">Mit Uhrzeit kommt zur fälligen Zeit eine Push-Erinnerung. Fällige Aufgaben stehen auch im Digest.</p>
+            @RepeatChips(newRepeat, r => { newRepeat = r; if (r != TodoRepeat.None) { newDate ??= Today; } })
+            <p class="muted small">Mit Uhrzeit kommt zur fälligen Zeit eine Push-Erinnerung. Fällige Aufgaben stehen auch im Digest.
+                Wiederkehrende Aufgaben rücken beim Abhaken auf den nächsten Termin.</p>
         </form>
         @if (!string.IsNullOrEmpty(message))
         {
@@ -64,6 +66,18 @@
     private string newTitle = string.Empty;
     private DateOnly? newDate;
     private TimeOnly? newTime;
+    private TodoRepeat newRepeat = TodoRepeat.None;
+
+    // Bearbeiten direkt in der Liste (immer nur eine Aufgabe)
+    private string? editId;
+    private string editTitle = string.Empty;
+    private DateOnly? editDate;
+    private TimeOnly? editTime;
+    private TodoRepeat editRepeat;
+    private string? editMessage;
+
+    // ✕ bei einer Serie fragt nach: nur diesmal überspringen oder ganze Serie löschen
+    private string? confirmDeleteId;
     private string? message;
     private bool isBusy;
 
@@ -88,18 +102,60 @@
             <ul class="list todo-list">
                 @foreach (var todo in items)
                 {
-                    <li class="todo">
-                        <input type="checkbox" aria-label="Erledigt" @onchange="() => SetDoneAsync(todo, true)" />
-                        <span class="todo-text">
-                            <span>@todo.Title</span>
-                            <span class="muted small @(todo.DueDate < Today ? "error" : "")">@TodoDisplay.Due(todo, Today)@(todo.DueTime is not null ? " · 🔔" : "")</span>
-                        </span>
-                        @if (todo.DueDate is null || todo.DueDate <= Today)
-                        {
-                            <button class="btn btn-secondary btn-small" title="Auf morgen verschieben" @onclick="() => PostponeAsync(todo)">Morgen</button>
-                        }
-                        <button class="icon-button" title="Löschen" aria-label="Löschen" @onclick="() => DeleteAsync(todo)">✕</button>
-                    </li>
+                    @if (todo.Id == editId)
+                    {
+                        <li class="todo-edit">
+                            <form class="todo-add" @onsubmit="() => SaveEditAsync(todo)">
+                                <input class="input" maxlength="@TodoItem.MaxTitleLength" @bind="editTitle" aria-label="Titel" />
+                                <div class="todo-due">
+                                    <input class="input" type="date" @bind="editDate" aria-label="Fällig am" />
+                                    <input class="input" type="time" @bind="editTime" aria-label="Uhrzeit (Erinnerung)" />
+                                </div>
+                                @RepeatChips(editRepeat, r => { editRepeat = r; if (r != TodoRepeat.None) { editDate ??= Today; } })
+                                @if (!string.IsNullOrEmpty(editMessage))
+                                {
+                                    <p class="notice notice-error" role="status">@editMessage</p>
+                                }
+                                <div class="todo-edit-actions">
+                                    <button class="btn btn-primary btn-small" type="submit">Speichern</button>
+                                    <button class="btn btn-secondary btn-small" type="button" @onclick="CancelEdit">Abbrechen</button>
+                                    <button class="btn btn-secondary btn-small btn-danger-text" type="button" @onclick="() => DeleteAsync(todo)">@(todo.IsRecurring ? "Serie löschen" : "Löschen")</button>
+                                </div>
+                            </form>
+                        </li>
+                    }
+                    else
+                    {
+                        <li class="todo">
+                            <input type="checkbox" aria-label="Erledigt" @onchange="() => CompleteAsync(todo)" />
+                            <button type="button" class="todo-text todo-open" title="Bearbeiten" @onclick="() => StartEdit(todo)">
+                                <span>@todo.Title</span>
+                                <span class="muted small @(todo.DueDate < Today ? "error" : "")">
+                                    @TodoDisplay.Due(todo, Today)@(todo.DueTime is not null ? " · 🔔" : "")
+                                    @if (TodoDisplay.Repeat(todo) is { } repeat)
+                                    {
+                                        <span class="todo-repeat" title="Wiederkehrend">&nbsp;· 🔁 @repeat</span>
+                                    }
+                                </span>
+                            </button>
+                            @if (todo.Id == confirmDeleteId)
+                            {
+                                <div class="todo-confirm">
+                                    <button class="btn btn-secondary btn-small" @onclick="() => SkipAsync(todo)">Diesmal überspringen</button>
+                                    <button class="btn btn-danger btn-small" @onclick="() => DeleteAsync(todo)">Serie löschen</button>
+                                    <button class="btn btn-secondary btn-small" @onclick="() => confirmDeleteId = null">Abbrechen</button>
+                                </div>
+                            }
+                            else
+                            {
+                                @if (todo.DueDate is null || todo.DueDate <= Today)
+                                {
+                                    <button class="btn btn-secondary btn-small" title="Auf morgen verschieben" @onclick="() => PostponeAsync(todo)">Morgen</button>
+                                }
+                                <button class="icon-button" title="Löschen" aria-label="Löschen" @onclick="() => AskDeleteAsync(todo)">✕</button>
+                            }
+                        </li>
+                    }
                 }
             </ul>
         </Tile>
@@ -110,7 +166,7 @@
         isBusy = true;
         try
         {
-            var created = TodoItem.Create(newTitle, newDate, newTime, Clock.UtcNow);
+            var created = TodoItem.Create(newTitle, newDate, newTime, Clock.UtcNow, newRepeat);
             if (created.IsFailure)
             {
                 message = created.Error.Message;
@@ -121,6 +177,7 @@
             message = null;
             newTitle = string.Empty;
             newTime = null;
+            newRepeat = TodoRepeat.None;
             await LoadAsync();
         }
         finally
@@ -135,20 +192,88 @@
         await LoadAsync();
     }
 
+    private async Task CompleteAsync(TodoItem todo)
+    {
+        await Store.SaveAsync(todo.Complete(Clock.UtcNow, Clock.LocalTimeZone));
+        await LoadAsync();
+    }
+
     private async Task PostponeAsync(TodoItem todo)
     {
-        var moved = todo.Edit(todo.Title, Today.AddDays(1), todo.DueTime);
-        if (moved.IsSuccess)
+        // Nur dieser Termin wandert; eine Serie behält ihren Wochentag bzw. Monatstag.
+        await Store.SaveAsync(todo.MoveTo(Today.AddDays(1)));
+        await LoadAsync();
+    }
+
+    private async Task SkipAsync(TodoItem todo)
+    {
+        if (todo.Skip(Clock.UtcNow, Clock.LocalTimeZone) is { } next)
         {
-            await Store.SaveAsync(moved.Value);
+            await Store.SaveAsync(next);
         }
 
+        confirmDeleteId = null;
         await LoadAsync();
+    }
+
+    private async Task AskDeleteAsync(TodoItem todo)
+    {
+        if (todo.IsRecurring)
+        {
+            confirmDeleteId = todo.Id;
+            return;
+        }
+
+        await DeleteAsync(todo);
     }
 
     private async Task DeleteAsync(TodoItem todo)
     {
         await Store.DeleteAsync(todo.Id);
+        confirmDeleteId = null;
+        editId = null;
         await LoadAsync();
     }
+
+    private void StartEdit(TodoItem todo)
+    {
+        editId = todo.Id;
+        editTitle = todo.Title;
+        editDate = todo.DueDate;
+        editTime = todo.DueTime;
+        editRepeat = todo.Repeat;
+        editMessage = null;
+        confirmDeleteId = null;
+    }
+
+    private void CancelEdit()
+    {
+        editId = null;
+        editMessage = null;
+    }
+
+    private async Task SaveEditAsync(TodoItem todo)
+    {
+        var edited = todo.Edit(editTitle, editDate, editTime, editRepeat);
+        if (edited.IsFailure)
+        {
+            editMessage = edited.Error.Message;
+            return;
+        }
+
+        await Store.SaveAsync(edited.Value);
+        editId = null;
+        await LoadAsync();
+    }
+
+    private RenderFragment RepeatChips(TodoRepeat current, Action<TodoRepeat> choose) => __builder =>
+    {
+        <div class="chips repeat-chips" role="group" aria-label="Wiederholen">
+            <span class="muted small repeat-label">🔁 Wiederholen</span>
+            @foreach (var (repeat, label) in TodoDisplay.RepeatChoices)
+            {
+                <button type="button" class="chip @(current == repeat ? "active" : "")" aria-pressed="@(current == repeat ? "true" : "false")" @onclick="() => choose(repeat)">@label</button>
+            }
+        </div>
+    };
 }
