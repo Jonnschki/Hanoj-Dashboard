@@ -33,18 +33,25 @@ public sealed class SqliteTodoStore(SqliteDatabase database)
     {
         ArgumentNullException.ThrowIfNull(item);
         var db = await database.GetConnectionAsync().ConfigureAwait(false);
-        await db.ExecuteAsync(
-            "INSERT OR REPLACE INTO Todo (Id, Title, DueDate, DueTime, CreatedUtcTicks, DoneUtcTicks, ReminderSent) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            item.Id,
-            item.Title,
-            item.DueDate?.ToString(DateFormat, CultureInfo.InvariantCulture),
-            item.DueTime?.ToString(TimeFormat, CultureInfo.InvariantCulture),
-            item.CreatedUtc.UtcTicks,
-            item.DoneUtc?.UtcTicks,
-            item.ReminderSent ? 1 : 0).ConfigureAwait(false);
+        await db.RunInTransactionAsync(tx => Upsert(tx, item)).ConfigureAwait(false);
     }
 
-    /// <summary>Hakt ab bzw. öffnet wieder. Liefert false, wenn es die Aufgabe nicht gibt.</summary>
+    /// <summary>Speichert ein Abhaken: den erledigten Termin und bei Serien den nächsten, gemeinsam oder gar nicht.</summary>
+    public async Task SaveAsync(TodoCompletion completion)
+    {
+        ArgumentNullException.ThrowIfNull(completion);
+        var db = await database.GetConnectionAsync().ConfigureAwait(false);
+        await db.RunInTransactionAsync(tx =>
+        {
+            Upsert(tx, completion.Done);
+            if (completion.Next is { } next)
+            {
+                Upsert(tx, next);
+            }
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>Hakt ab bzw. öffnet wieder, ohne Wiederholung zu beachten (dafür <see cref="TodoItem.Complete"/>). Liefert false, wenn es die Aufgabe nicht gibt.</summary>
     public async Task<bool> SetDoneAsync(string id, bool done, DateTimeOffset nowUtc)
     {
         var db = await database.GetConnectionAsync().ConfigureAwait(false);
@@ -63,6 +70,18 @@ public sealed class SqliteTodoStore(SqliteDatabase database)
         return await db.ExecuteAsync("DELETE FROM Todo WHERE Id = ?", id).ConfigureAwait(false) > 0;
     }
 
+    private static void Upsert(SQLiteConnection tx, TodoItem item) => tx.Execute(
+        "INSERT OR REPLACE INTO Todo (Id, Title, DueDate, DueTime, CreatedUtcTicks, DoneUtcTicks, ReminderSent, Repeat, RepeatAnchor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        item.Id,
+        item.Title,
+        item.DueDate?.ToString(DateFormat, CultureInfo.InvariantCulture),
+        item.DueTime?.ToString(TimeFormat, CultureInfo.InvariantCulture),
+        item.CreatedUtc.UtcTicks,
+        item.DoneUtc?.UtcTicks,
+        item.ReminderSent ? 1 : 0,
+        item.Repeat.ToString(),
+        item.RepeatAnchor?.ToString(DateFormat, CultureInfo.InvariantCulture));
+
     /// <summary>Entfernt Aufgaben, die vor mehr als <see cref="KeepDoneFor"/> erledigt wurden.</summary>
     public async Task<int> CleanUpAsync(DateTimeOffset nowUtc)
     {
@@ -79,6 +98,8 @@ public sealed class SqliteTodoStore(SqliteDatabase database)
     {
         DoneUtc = row.DoneUtcTicks is { } done ? new DateTimeOffset(done, TimeSpan.Zero) : null,
         ReminderSent = row.ReminderSent != 0,
+        Repeat = Enum.TryParse<TodoRepeat>(row.Repeat, out var repeat) && Enum.IsDefined(repeat) ? repeat : TodoRepeat.None,
+        RepeatAnchor = DateOnly.TryParseExact(row.RepeatAnchor, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var anchor) ? anchor : null,
     };
 
     [Preserve(AllMembers = true)]
@@ -97,5 +118,9 @@ public sealed class SqliteTodoStore(SqliteDatabase database)
         public long? DoneUtcTicks { get; set; }
 
         public int ReminderSent { get; set; }
+
+        public string? Repeat { get; set; }
+
+        public string? RepeatAnchor { get; set; }
     }
 }

@@ -33,4 +33,45 @@ public sealed class TodoStoreTests
         (await store.DeleteAsync(someday.Id)).Should().BeTrue();
         (await store.GetAllAsync()).Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task Stores_the_repeat_and_saves_a_completion_together()
+    {
+        await using var temp = new TempDatabase();
+        await using var db = temp.Open();
+        var store = new SqliteTodoStore(db);
+        var series = TodoItem.Create("Müll", new DateOnly(2027, 1, 31), new TimeOnly(7, 0), Now, TodoRepeat.Monthly).Value;
+        await store.SaveAsync(series);
+        (await store.FindAsync(series.Id)).Should().Be(series);
+
+        var completion = series.Complete(new DateTimeOffset(2027, 1, 31, 8, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc);
+        await store.SaveAsync(completion);
+
+        (await store.GetAllAsync()).Should().BeEquivalentTo([completion.Done, completion.Next!]);
+        (await store.FindAsync(series.Id))!.DueDate.Should().Be(new DateOnly(2027, 2, 28));
+        (await store.FindAsync(series.Id))!.RepeatAnchor.Should().Be(new DateOnly(2027, 1, 31));
+    }
+
+    [Fact]
+    public async Task Tasks_from_before_the_repeat_migration_load_as_one_off()
+    {
+        await using var temp = new TempDatabase();
+        using (var old = new SQLite.SQLiteConnection(temp.Path))
+        {
+            old.Execute("CREATE TABLE SchemaVersion (Version INTEGER NOT NULL)");
+            foreach (var sql in DatabaseSchema.Migrations.Take(4).SelectMany(m => m))
+            {
+                old.Execute(sql);
+            }
+
+            old.Execute("INSERT INTO SchemaVersion (Version) VALUES (4)");
+            old.Execute("INSERT INTO Todo (Id, Title, DueDate, DueTime, CreatedUtcTicks, DoneUtcTicks, ReminderSent) VALUES ('alt', 'Alt', '2026-12-09', NULL, ?, NULL, 0)", Now.UtcTicks);
+        }
+
+        await using var db = temp.Open();
+        var loaded = await new SqliteTodoStore(db).FindAsync("alt");
+
+        loaded.Should().Be(new TodoItem("alt", "Alt", new DateOnly(2026, 12, 9), null, Now));
+        loaded!.Repeat.Should().Be(TodoRepeat.None);
+    }
 }
