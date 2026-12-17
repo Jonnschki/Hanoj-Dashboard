@@ -26,6 +26,12 @@ public sealed record DigestContent(
     /// <summary>Kurzzeile zu den fälligen Aufgaben, null ohne.</summary>
     public string? TodoLine { get; init; }
 
+    /// <summary>Heute noch offene Gewohnheiten.</summary>
+    public IReadOnlyList<LifeDashboard.Core.Habits.HabitStatus> OpenHabits { get; init; } = [];
+
+    /// <summary>Kurzzeile zu den heute noch offenen Gewohnheiten, null ohne.</summary>
+    public string? HabitLine { get; init; }
+
     /// <summary>Sportzeile (Wochenziel, Serie, letzte Einheit), null ohne Aktivitäten.</summary>
     public string? SportLine { get; init; }
 
@@ -65,6 +71,11 @@ public sealed record DigestContent(
                 sb.Append('\n').Append(TodoLine);
             }
 
+            if (HabitLine is not null)
+            {
+                sb.Append('\n').Append(HabitLine);
+            }
+
             if (SportLine is not null)
             {
                 sb.Append('\n').Append(SportLine);
@@ -76,7 +87,7 @@ public sealed record DigestContent(
 }
 
 /// <summary>Stellt den Digest zusammen (für Digest-Seite und Zeitplaner). Netzwerkfehler führen zu einem Digest ohne den jeweiligen Teil.</summary>
-public sealed class DigestService(SyncCoordinator sync, DailyDigestBuilder builder, IMarketDataProvider markets, NewsCoordinator news, IActivityProvider activities, LifeDashboard.Infrastructure.Persistence.SqliteTodoStore todos, LifeDashboard.Core.Weather.IWeatherProvider weather, IClock clock, ILogger<DigestService> logger)
+public sealed class DigestService(SyncCoordinator sync, DailyDigestBuilder builder, IMarketDataProvider markets, NewsCoordinator news, IActivityProvider activities, LifeDashboard.Infrastructure.Persistence.SqliteTodoStore todos, LifeDashboard.Infrastructure.Persistence.SqliteHabitStore habits, LifeDashboard.Core.Weather.IWeatherProvider weather, IClock clock, ILogger<DigestService> logger)
 {
     public Task<DigestContent> BuildAsync(CancellationToken ct = default) => BuildAsync([], ct);
 
@@ -131,11 +142,14 @@ public sealed class DigestService(SyncCoordinator sync, DailyDigestBuilder build
         }
 
         var agenda = LifeDashboard.Core.Todos.TodoAgenda.From(await todos.GetAllAsync(), digest.Date, clock.UtcNow);
+        var habitStatus = LifeDashboard.Core.Habits.HabitTracker.Evaluate(await habits.GetHabitsAsync(), await habits.GetChecksAsync(digest.Date.AddDays(-7)), digest.Date);
         return new DigestContent(digest, todays, headlines, quotes.IsSuccess ? markets.Name : "Kurse nicht verfügbar")
         {
             SportLine = sportLine,
             Todos = agenda.DueNow,
             TodoLine = agenda.DigestLine(),
+            OpenHabits = [.. habitStatus.Where(h => h.IsOpenToday)],
+            HabitLine = LifeDashboard.Core.Habits.HabitTracker.DigestLine(habitStatus),
             WeatherLine = weatherLine,
             WeatherHints = weatherHints,
         };

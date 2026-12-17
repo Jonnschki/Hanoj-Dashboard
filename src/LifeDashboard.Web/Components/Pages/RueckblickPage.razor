@@ -43,6 +43,19 @@
             }
         </Tile>
 
+        @if (review.HabitText is { } habitText)
+        {
+            <Tile Title="Gewohnheiten">
+                <p><a href="gewohnheiten">@habitText</a></p>
+                <ul class="list">
+                    @foreach (var h in review.Habits)
+                    {
+                        <li>@(h.GoalMet ? "✓" : "○") @HabitDisplay.Name(h.Habit) <span class="muted small">· @h.Count/@h.Goal</span></li>
+                    }
+                </ul>
+            </Tile>
+        }
+
         <Tile Title="Nächste Woche">
             @if (review.NextWeek.Count == 0)
             {
