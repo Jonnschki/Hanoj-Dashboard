@@ -113,7 +113,7 @@ body::before {
 }
 
 a { color: inherit; }
-a, button, input, select, label { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+a, button, input, select, label, summary { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 h1:focus { outline: none; }
 ::selection { background: var(--primary-soft); }
 :focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 55%, transparent); outline-offset: 2px; border-radius: 8px; }
@@ -151,7 +151,6 @@ h1:focus { outline: none; }
     color: var(--text);
     transition: background var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--medium) var(--spring);
 }
-.side-link:hover { background: var(--fill); }
 .side-link:active { transform: scale(0.97); }
 .side-link.active { background: var(--primary); color: #FFFFFF; font-weight: 600; box-shadow: 0 6px 18px color-mix(in srgb, var(--primary) 35%, transparent); }
 .side-link.active .icon { animation: pop var(--slow) var(--spring); }
@@ -168,7 +167,6 @@ h1:focus { outline: none; }
 
 .logout { margin-top: auto; padding: 0 12px; }
 .link-button { background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; font: inherit; transition: color var(--fast); }
-.link-button:hover { color: var(--negative); }
 
 .topbar, .tabbar { display: none; }
 .logout-phone { display: none; }
@@ -186,8 +184,6 @@ h1:focus { outline: none; }
         padding: 6px max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left));
         gap: 14px;
     }
-    /* iOS zoomt in Eingabefelder unter 16 px hinein */
-    .input, select, textarea { font-size: 16px; }
     .sidebar, .topbar, .tabbar { -webkit-user-select: none; user-select: none; }
 
     .topbar {
@@ -293,8 +289,7 @@ h1:focus { outline: none; }
     min-width: 0;
     transition: transform var(--medium) var(--spring), box-shadow var(--medium) var(--ease);
 }
-/* Karten, die als Ganzes ein Link sind, heben sich beim Überfahren und geben beim Antippen nach */
-.tile:has(> .tile-link):hover, .tile:has(> .story-tile):hover { transform: translateY(-3px); box-shadow: var(--shadow-2); }
+/* Karten, die als Ganzes ein Link sind, geben beim Antippen nach (Überfahren siehe „Nur mit Maus“ unten) */
 .tile:has(> .tile-link):active, .tile:has(> .story-tile):active { transform: scale(0.98); transition-duration: var(--fast); }
 .tile-title {
     margin: 0 0 10px;
@@ -331,7 +326,6 @@ h1:focus { outline: none; }
 .list > li:last-child { border-bottom: 0; padding-bottom: 2px; }
 .meta { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
 .story { display: flex; flex-direction: column; text-decoration: none; border-radius: var(--radius-sm); transition: opacity var(--fast); }
-.story:hover strong { color: var(--primary); }
 .story:active { opacity: 0.6; }
 .story-tile { display: flex; flex-direction: column; gap: 4px; text-decoration: none; }
 .summary { color: var(--muted); font-size: 14px; }
@@ -390,7 +384,6 @@ h1:focus { outline: none; }
     min-height: 40px;
     transition: transform var(--medium) var(--spring), filter var(--fast), background var(--fast), box-shadow var(--medium) var(--ease);
 }
-.btn:hover { filter: brightness(1.06); }
 .btn:active, .btn.is-pressed { transform: scale(0.94); filter: brightness(0.9); transition-duration: 70ms; }
 .btn:disabled { opacity: 0.5; cursor: default; transform: none; }
 
@@ -431,7 +424,6 @@ h1:focus { outline: none; }
     padding: 0 26px;
     box-shadow: 0 8px 22px color-mix(in srgb, var(--primary) 35%, transparent);
 }
-.btn-primary:hover { box-shadow: 0 10px 28px color-mix(in srgb, var(--primary) 45%, transparent); }
 .btn-secondary { background: var(--btn2-bg); color: var(--btn2-text); }
 .btn-wide { width: 100%; }
 @media (min-width: 900px) {
@@ -462,6 +454,9 @@ select.input {
     background-repeat: no-repeat;
     background-position: right 14px center;
 }
+/* iOS: Datum/Uhrzeit sonst mittig und mit eigener Optik; leer bliebe das Feld ohne Mindesthöhe flach */
+.input[type="date"], .input[type="time"] { -webkit-appearance: none; appearance: none; }
+.input::-webkit-date-and-time-value { text-align: left; }
 .label { display: block; font-weight: 600; margin: 14px 0 6px; }
 
 /* Fortschritt: Balken wächst beim Erscheinen von links */
@@ -539,7 +534,10 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 .switch:disabled { opacity: 0.4; cursor: default; }
 
 /* ---------- Login ---------- */
-.login-page { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.login-page {
+    min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
 .login-box {
     width: 100%; max-width: 380px; padding: 32px 26px;
     border-radius: var(--radius-xl);
@@ -623,7 +621,6 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 .todo-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .todo.done .todo-text { text-decoration: line-through; color: var(--muted); }
 .icon-button { font: inherit; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 6px; border-radius: 8px; }
-.icon-button:hover { color: var(--negative); background: var(--fill); }
 .tile.overdue .tile-title { color: var(--negative); }
 .todo-mini { list-style: none; margin: 6px 0 0; padding: 0; font-size: 14px; }
 .todo-mini li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -678,3 +675,33 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 .digest-sources summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
 .digest-sources[open] { display: flex; flex-direction: column; gap: 8px; }
 .weather-preview { font-size: 15px; font-weight: 600; white-space: nowrap; }
+
+/* ---------- Nur mit Maus: Überfahren-Effekte (auf dem Handy blieben sie nach dem Antippen „hängen“) ---------- */
+@media (hover: hover) {
+    .side-link:hover { background: var(--fill); }
+    .link-button:hover { color: var(--negative); }
+    .tile:has(> .tile-link):hover, .tile:has(> .story-tile):hover { transform: translateY(-3px); box-shadow: var(--shadow-2); }
+    .story:hover strong { color: var(--primary); }
+    .btn:hover { filter: brightness(1.06); }
+    .btn-primary:hover { box-shadow: 0 10px 28px color-mix(in srgb, var(--primary) 45%, transparent); }
+    .icon-button:hover { color: var(--negative); background: var(--fill); }
+}
+
+/* ---------- Touch (Handy, Tablet) ---------- */
+/* iOS zoomt in Eingabefelder unter 16 px hinein. Steht bewusst ganz unten, damit nichts (z. B. .fin-cat) es überschreibt. */
+@media (max-width: 899px), (pointer: coarse) {
+    .input, select, textarea { font-size: 16px; }
+}
+/* Kleine Knöpfe mit dem Finger treffbar machen (Apple empfiehlt mindestens 44 pt) */
+@media (pointer: coarse) {
+    .btn-small { min-height: 44px; padding: 6px 14px; }
+    .chip { min-height: 40px; padding: 8px 14px; }
+    .icon-button { min-width: 44px; min-height: 44px; }
+    .link-button { padding: 10px 0; }
+    .source-chip span { min-height: 40px; padding: 9px 15px; }
+    .todo input[type="checkbox"] { width: 26px; height: 26px; }
+}
+/* Handy: Solange getippt wird, verdeckt die schwebende Tableiste weder Tastatur noch Eingabefeld */
+@media (max-width: 899px) {
+    .shell:has(.input:focus) .tabbar { display: none; }
+}
