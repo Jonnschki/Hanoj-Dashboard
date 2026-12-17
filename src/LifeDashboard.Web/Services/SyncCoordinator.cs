@@ -1,4 +1,5 @@
 using LifeDashboard.Core.Abstractions;
+using LifeDashboard.Core.CalendarEditing;
 using LifeDashboard.Core.Common;
 using LifeDashboard.Core.Domain;
 using LifeDashboard.Infrastructure.Ics;
@@ -154,6 +155,69 @@ public sealed class SyncCoordinator(
         }
 
         return result.OrderBy(x => x.Item2.Schedule.SortKeyUtc).ToList();
+    }
+
+    /// <summary>Eigene, beschreibbare Kalender (Ziel für neue Termine). Nie geteilte Kalender oder ICS-Abos.</summary>
+    public async Task<IReadOnlyList<CalendarInfo>> GetWritableCalendarsAsync(CancellationToken ct = default)
+        => EventEditor.WritableCalendars((await GetCalendarsAsync(ct)).Select(x => x.Calendar));
+
+    /// <summary>Formular für einen neuen Termin: nächste volle Stunde, 1 Stunde, zuletzt genutzter Kalender.</summary>
+    public async Task<EventDraft> NewEventDraftAsync(CancellationToken ct = default)
+    {
+        var settings = await GetUserSettingsAsync(ct);
+        var calendarId = EventEditor.DefaultCalendarId(await GetWritableCalendarsAsync(ct), settings.LastEventCalendarId, await GetActivityTargetCalendarIdAsync(ct));
+        return EventEditor.NewDraft(clock.UtcNow, clock.LocalTimeZone, calendarId);
+    }
+
+    /// <summary>Legt einen Termin im gewählten eigenen Kalender an und merkt sich den Kalender für das nächste Mal.</summary>
+    public async Task<Result<CalendarEvent>> CreateEventAsync(EventDraft draft, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        var entry = await FindCalendarAsync(draft.CalendarId, ct);
+        if (entry is not { } found)
+        {
+            return Result.Failure<CalendarEvent>(new Error("event.calendar", "Bitte einen eigenen Kalender wählen."));
+        }
+
+        var result = await OwnEventWriter.CreateAsync(found.Provider, found.Calendar, draft, clock, ct);
+        var settings = await GetUserSettingsAsync(ct);
+        if (result.IsSuccess && settings.LastEventCalendarId != found.Calendar.Id)
+        {
+            await SaveUserSettingsAsync(settings with { LastEventCalendarId = found.Calendar.Id }, ct);
+        }
+
+        return result;
+    }
+
+    /// <summary>Ändert ein eigenes Original (Spiegelungen und fremde Kalender werden in Core abgelehnt).</summary>
+    public async Task<Result<CalendarEvent>> UpdateEventAsync(CalendarEvent existing, EventDraft draft, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(existing);
+        return await FindCalendarAsync(existing.CalendarId, ct) is { } found
+            ? await OwnEventWriter.UpdateAsync(found.Provider, found.Calendar, existing, draft, clock, ct)
+            : Result.Failure<CalendarEvent>(Errors.NotFound("Kalender"));
+    }
+
+    /// <summary>Löscht ein eigenes Original (nur nach Bestätigung in der Oberfläche aufrufen).</summary>
+    public async Task<Result> DeleteEventAsync(CalendarEvent existing, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(existing);
+        return await FindCalendarAsync(existing.CalendarId, ct) is { } found
+            ? await OwnEventWriter.DeleteAsync(found.Provider, found.Calendar, existing, ct)
+            : Result.Failure(Errors.NotFound("Kalender"));
+    }
+
+    private async Task<(ICalendarProvider Provider, CalendarInfo Calendar)?> FindCalendarAsync(string? calendarId, CancellationToken ct)
+    {
+        foreach (var entry in await GetCalendarsAsync(ct))
+        {
+            if (entry.Calendar.Id == calendarId)
+            {
+                return entry;
+            }
+        }
+
+        return null;
     }
 
     public async Task<IReadOnlyList<SyncRunRecord>> GetRecentRunsAsync(int count, CancellationToken ct = default)

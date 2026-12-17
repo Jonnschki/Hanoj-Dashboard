@@ -22,6 +22,9 @@ public sealed record UserSettings
     /// <summary>Zielkalender für Sportaktivitäten (null = automatisch: erster eigener Kalender mit "Sport" im Namen).</summary>
     public string? ActivityTargetCalendarId { get; init; }
 
+    /// <summary>Zuletzt beim Anlegen eines Termins gewählter Kalender (null = noch nie, dann erster eigener Kalender).</summary>
+    public string? LastEventCalendarId { get; init; }
+
     /// <summary>Detailstufe für privat ↔ Arbeit. Default: nur "Beschäftigt".</summary>
     public MirrorDetailLevel PrivateWorkDetailLevel { get; init; } = MirrorDetailLevel.BusyOnly;
 

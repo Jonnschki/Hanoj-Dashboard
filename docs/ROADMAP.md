@@ -16,6 +16,7 @@
 | 10 | **Web-Version** für den eigenen Server: Blazor (`src/LifeDashboard.Web`), Login für einen Benutzer, OAuth über Web-Rückleitung, Tokens verschlüsselt, Docker-Stack mit Caddy auf 8443, nächtliches Backup, `deploy/`-Skripte ([docs/WEB.md](WEB.md)) | ✅ lokal getestet; Einrichtung auf dem Server und echte Logins offen |
 | 11 | **Aufgaben** (Web): To-do-Liste mit Push-Erinnerung zur Uhrzeit, Dashboard-Kachel, Digest; wiederkehrende Aufgaben (täglich, Mo–Fr, wöchentlich, monatlich), Bearbeiten in der Liste | ✅ erledigt |
 | 12 | **Gewohnheiten** (Web): täglich oder X-mal pro Woche, Abhaken heute/gestern, Serien, Wochenfortschritt, Punktreihe, Dashboard-Kachel, Digest und Wochenrückblick | ✅ erledigt |
+| 13 | **Termine im Dashboard anlegen und bearbeiten** (Kalender-Seite, nur eigene Kalender, Spiegelungen/fremde read-only, Löschen mit Bestätigung; Logik in `Core/CalendarEditing`) | ✅ Code + Tests; mit echtem Google-Konto noch zu prüfen |
 | 9 | **iPhone**: TestFlight-Pipeline (GitHub Actions auf macOS) oder lokaler Mac-Build; MSAL-/OAuth-Callbacks für iOS, `UNUserNotificationCenter` | ⏳ wartet auf Entscheidung Mac/Apple-Developer-Account |
 
 ## Offene Punkte

@@ -354,6 +354,24 @@ bleiben vorgemerkt. Die Engine prüft dabei alles neu: Gelöscht wird nur, was d
 dessen Original weiterhin fehlt. War der Report ein Dry-Run, werden im selben Lauf auch die übrigen Änderungen der
 Vorschau übernommen (Hinweis auf der Seite). Der Schalter „Löschungen ausführen“ bestätigt wie bisher alle auf einmal.
 
+## Termine anlegen und bearbeiten
+Auf der Seite *Kalender* (`/kalender`) gibt es „+ Neuer Termin“: Titel, Datum, Beginn/Ende oder „Ganztägig“, optional
+Ort und Notizen, Zielkalender. Vorbelegt ist die nächste volle Stunde mit 1 Stunde Dauer und der zuletzt genutzte
+Kalender (`UserSettings.LastEventCalendarId`). Wird der Beginn verschoben, wandert das Ende mit.
+- **Nur eigene Kalender** stehen zur Wahl (Google/Outlook mit Besitzerrecht), nie geteilte Kalender oder ICS-Abos.
+  Geschrieben wird über `CalendarWriteGate.Open(...)`, die Regeln stehen in `LifeDashboard.Core/CalendarEditing`
+  (`EventEditor`: Prüfung, Ortszeit → UTC, Zeitumstellung; `OwnEventWriter`: Anlegen/Ändern/Löschen).
+- **Antippen eines Termins:** eigene Originale öffnen sich zum Bearbeiten (Titel, Zeit, Ort, Notizen; der Kalender
+  bleibt). Termine aus fremden Kalendern und Spiegelungen (mit Herkunftsmarker) werden nur angezeigt, mit Hinweis –
+  eine geänderte Spiegelung würde der nächste Sync überschreiben.
+- **Löschen** nur bei eigenen Originalen, mit eigenem Bestätigungsschritt („Ja, löschen“).
+- Neue Termine sind normale Originale ohne Marker; der nächste Sync spiegelt sie wie jeden anderen Termin
+  (privat ↔ Arbeit weiterhin nur „Beschäftigt“). Löscht man ein Original, wartet das Löschen der Spiegelungen wie
+  gewohnt auf die Bestätigung auf der Seite *Sync*.
+- Outlook: Graph liefert beim Lesen nur eine gekürzte Textvorschau des Inhalts. Bleibt die Notiz unverändert, wird
+  der Inhalt beim Speichern nicht angefasst; eine geänderte Notiz wird als reiner Text gespeichert.
+- Bei Serienterminen ändert/löscht man nur den angetippten Einzeltermin.
+
 ## Aufgaben
 Einfache To-do-Liste je Konto unter `/aufgaben` (Seitenleiste „Aufgaben“, am Handy über die Dashboard-Kachel).
 - Aufgabe mit Titel, optional Datum und Uhrzeit. Gruppiert nach Überfällig, Heute, Demnächst, Ohne Datum.
