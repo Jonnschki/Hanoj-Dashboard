@@ -1,0 +1,36 @@
+@page "/datenschutz"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout LoginLayout
+
+@* Öffentlich (ohne Login): Google verlinkt diese Seite im Zustimmungsbildschirm. *@
+<PageTitle>Datenschutz · Life Dashboard</PageTitle>
+
+<section class="tile login-box">
+    <h1 class="page-title">Datenschutz</h1>
+
+    <p>
+        Das Life Dashboard ist ein privates Dashboard für den Eigengebrauch. Es läuft auf einem eigenen Server und ist nur
+        im eigenen Netz bzw. über ein privates VPN erreichbar. Es gibt keine Werbung, kein Tracking und keine Weitergabe
+        von Daten an Dritte.
+    </p>
+
+    <h2 class="label">Verbundene Konten (Google, Microsoft, Strava)</h2>
+    <p>
+        Termine und Aktivitäten werden nur gelesen bzw. geschrieben, um sie im Dashboard anzuzeigen und zwischen den eigenen
+        Kalendern abzugleichen. Die Zugangsdaten (Tokens) liegen verschlüsselt auf dem Server, nie im Klartext und nie im
+        Protokoll. Daten aus Google-APIs werden nur für diese Funktionen verwendet und nicht weitergegeben, verkauft oder für
+        Werbung genutzt (Google API Services User Data Policy, „Limited Use“).
+    </p>
+
+    <h2 class="label">Zugriff widerrufen</h2>
+    <p>
+        Im Dashboard unter <em>Einstellungen → Konten</em> trennen, oder direkt beim Anbieter, z. B. für Google unter
+        <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">myaccount.google.com/permissions</a>.
+        Beim Löschen des Dashboard-Kontos werden alle zugehörigen Daten auf dem Server entfernt.
+    </p>
+
+    <nav class="login-links">
+        <a href="login">Zur Anmeldung</a>
+    </nav>
+</section>
