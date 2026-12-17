@@ -7,7 +7,8 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 
 // Ohne Netz eine verständliche Meldung statt der Browser-Fehlerseite.
 self.addEventListener("fetch", (event) => {
-    if (event.request.mode !== "navigate") return;
+    // Nur GET: Formular-Posts (Anmelden, Abmelden) gehen direkt an den Server, ohne Umweg über den Worker.
+    if (event.request.mode !== "navigate" || event.request.method !== "GET") return;
     event.respondWith(fetch(event.request).catch(() => new Response(
         "<!DOCTYPE html><html lang=\"de\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
         "<title>Life Dashboard</title><body style=\"font-family:system-ui,sans-serif;padding:32px;text-align:center\">" +
@@ -37,7 +38,8 @@ self.addEventListener("notificationclick", (event) => {
         for (const client of all) {
             if (new URL(client.url).origin === self.location.origin) {
                 await client.focus();
-                if ("navigate" in client) await client.navigate(target);
+                // navigate() geht nur bei Fenstern, die dieser Worker steuert; sonst bleibt es beim Fokussieren.
+                if ("navigate" in client && client.url !== target) await client.navigate(target).catch(() => { });
                 return;
             }
         }
