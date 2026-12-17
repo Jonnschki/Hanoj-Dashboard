@@ -263,7 +263,10 @@ Typische Fehler:
 - `Fehler 400: redirect_uri_mismatch` (auf der Google-Seite): Die Weiterleitungs-URI in Schritt 4 passt nicht genau
   zu `PUBLIC_BASE_URL` + `/konten/google/callback`. Die Google-Seite zeigt unter „Details“ die verwendete Adresse:
   genau diese eintragen.
-- `Fehler 403: access_denied` (auf der Google-Seite): Die Adresse ist nicht als Testnutzer eingetragen (Schritt 3).
+- `Fehler 403: access_denied` bzw. „App wird gerade getestet … nur von Entwicklern genehmigte Tester“ (auf der Google-Seite):
+  Die Adresse ist nicht als Testnutzer eingetragen (Schritt 3), oder du hast bei Google ein anderes Konto gewählt.
+  Nach dem Speichern prüfen, ob unter **Zielgruppe** wirklich „1 Testnutzer“ steht: Die Konsole verwirft das Speichern
+  manchmal ohne Meldung, dann einfach noch einmal eintragen.
 - „Google: Anmeldung fehlgeschlagen (invalid_client)“: Client-ID oder Clientschlüssel in der `.env` falsch, oder nach
   dem Ändern `docker compose up -d app` vergessen.
 - Verbunden, aber keine Kalender: Google Calendar API nicht aktiviert (Schritt 2).
