@@ -468,6 +468,10 @@ Technik (`src/LifeDashboard.Web/Mail/`):
 
 Updates nur über PR → merge → `./deploy/update.sh` (nicht direkt auf dem Server entwickeln).
 
+> Im `Dockerfile` läuft `dotnet publish` bewusst **ohne** `--no-restore`. Das .NET-10-SDK nimmt das Paket mit
+> `blazor.web.js` erst auf, wenn es die `.razor`-Dateien sieht. Mit `--no-restore` fehlt das Skript (404), und alle Seiten
+> sind nur statisch: Knöpfe reagieren nicht, Kacheln bleiben bei „Lädt …“. Prüfen: `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8090/_framework/blazor.web.js` muss `200` liefern.
+
 ### Datensicherung
 
 Jede Nacht um `BACKUP_TIME` (Standard 03:15, nach der Sicherung der Gutachten-App) entsteht
