@@ -135,6 +135,15 @@ public sealed class WebAppTests(DashboardFactory factory) : IClassFixture<Dashbo
     }
 
     [Fact]
+    public async Task Privacy_page_is_public_for_the_google_consent_screen()
+    {
+        var response = await factory.Client().GetAsync("/datenschutz");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("Zugriff widerrufen");
+    }
+
+    [Fact]
     public async Task Wrong_password_is_rejected()
     {
         var client = factory.Client();
