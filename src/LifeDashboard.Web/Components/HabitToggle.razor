@@ -1,0 +1,18 @@
+@* Runder Knopf zum Abhaken einer Gewohnheit: zeigt das Emoji, abgehakt ein Häkchen (Aussehen: .habit-toggle in wwwroot/app.css). *@
+<button type="button" class="habit-toggle @(Done ? "done" : "") @Class" aria-pressed="@(Done ? "true" : "false")" aria-label="@Label" title="@Label" disabled="@Disabled" @onclick="OnToggle">
+    <span class="habit-toggle-face" aria-hidden="true">@(Done ? "✓" : Emoji)</span>
+</button>
+
+@code {
+    [Parameter] public bool Done { get; set; }
+
+    [Parameter] public string? Emoji { get; set; }
+
+    [Parameter] public string Label { get; set; } = "Abhaken";
+
+    [Parameter] public bool Disabled { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    [Parameter] public EventCallback OnToggle { get; set; }
+}

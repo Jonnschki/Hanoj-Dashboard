@@ -175,6 +175,8 @@ public sealed class WebAppTests(DashboardFactory factory) : IClassFixture<Dashbo
     [InlineData("/finanzen", "CSV-Import")]
     [InlineData("/mehr", "Finanzen")]
     [InlineData("/mehr", "href=\"rueckblick\"")]
+    [InlineData("/mehr", "href=\"gewohnheiten\"")]
+    [InlineData("/gewohnheiten", "Neue Gewohnheit")]
     public async Task Pages_render_for_signed_in_user(string path, string expected)
     {
         var client = await factory.SignedInClientAsync();

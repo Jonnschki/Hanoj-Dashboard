@@ -181,8 +181,10 @@ public sealed class DigestPushTests : IDisposable
 
         (await service.RunOnceAsync(CancellationToken.None)).Should().Be(Slot);
         Payload(phone, pushes.Bodies[1]).GetProperty("body").GetString()
-            .Should().Contain("Aufgaben: 2 fällig (1 überfällig) · Reifen wechseln, Zahnarzt").And.NotContain("Urlaub");
+            .Should().Contain("Aufgaben: 2 fällig (1 überfällig) · Reifen wechseln, Zahnarzt").And.NotContain("Urlaub")
+            .And.Contain("Gewohnheiten: ", "die Demo-Gewohnheit „Lesen“ ist heute noch offen");
         var mail = mails.Sent.Should().ContainSingle().Subject;
+        mail.TextBody.Should().Contain("GEWOHNHEITEN (HEUTE OFFEN)").And.Contain("( ) 📚 Lesen");
         mail.TextBody.Should().Contain("AUFGABEN").And.Contain("[ ] Reifen wechseln (seit 2 Tagen)").And.Contain("[ ] Zahnarzt (Heute)").And.NotContain("Urlaub").And.NotContain("Steuerberater", "erst morgen fällig");
 
         await store.SetDoneAsync(old.Id, true, Now);
@@ -271,7 +273,7 @@ public sealed class DigestPushTests : IDisposable
         var mail = mails.Sent.Should().ContainSingle().Subject;
         mail.To.Should().Be(DashboardFactory.AdminEmail);
         mail.Subject.Should().StartWith("Wochenrückblick KW ");
-        mail.TextBody.Should().Contain("SPORT").And.Contain("AUFGABEN").And.Contain("1 erledigt").And.Contain("☐ Reifen wechseln").And.Contain("NÄCHSTE WOCHE");
+        mail.TextBody.Should().Contain("SPORT").And.Contain("AUFGABEN").And.Contain("1 erledigt").And.Contain("☐ Reifen wechseln").And.Contain("GEWOHNHEITEN").And.Contain("NÄCHSTE WOCHE");
         var push = Payload(phone, pushes.Bodies.Should().ContainSingle().Subject);
         push.GetProperty("url").GetString().Should().Be("/rueckblick");
         push.GetProperty("body").GetString().Should().Contain("1 Aufgaben erledigt");

@@ -82,6 +82,18 @@
         </Tile>
     }
 
+    @if (openHabits.Count > 0)
+    {
+        <Tile Title="Gewohnheiten · heute offen">
+            <ul class="list">
+                @foreach (var name in openHabits)
+                {
+                    <li><a href="gewohnheiten">○ @name</a></li>
+                }
+            </ul>
+        </Tile>
+    }
+
     <Tile Title="Märkte">
         <table class="quotes">
             @foreach (var q in quotes)
@@ -109,6 +121,7 @@
     private string? weatherLine;
     private IReadOnlyList<string> weatherHints = [];
     private List<(string Title, string Due, bool Overdue)> todos = [];
+    private List<string> openHabits = [];
     private bool isBusy;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -135,6 +148,7 @@
             weatherLine = content.WeatherLine;
             weatherHints = content.WeatherHints;
             todos = content.Todos.Select(t => (t.Title, TodoDisplay.Due(t, content.Digest.Date), t.DueDate < content.Digest.Date)).ToList();
+            openHabits = content.OpenHabits.Select(h => HabitDisplay.Name(h.Habit)).ToList();
         }
         finally
         {
