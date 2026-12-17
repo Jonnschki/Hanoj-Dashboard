@@ -97,6 +97,106 @@ public sealed class WebSignInTests
     }
 
     [Fact]
+    public async Task Cancelled_login_says_nothing_was_connected()
+    {
+        var session = Session(new RoutingHandler(), new InMemorySecureTokenStore());
+        var request = session.TryCreateAuthorizationRequest(Callback).Value;
+
+        var result = await session.CompleteSignInAsync(request, new Dictionary<string, string> { ["error"] = "access_denied", ["state"] = request.State });
+
+        result.Error.Message.Should().Contain("abgebrochen");
+    }
+
+    [Fact]
+    public async Task Provider_error_description_is_shown_for_setup_problems()
+    {
+        var session = Session(new RoutingHandler(), new InMemorySecureTokenStore());
+        var request = session.TryCreateAuthorizationRequest(Callback).Value;
+
+        var result = await session.CompleteSignInAsync(request, new Dictionary<string, string>
+        {
+            ["error"] = "unauthorized_client",
+            ["error_description"] = "AADSTS700016: Application not found",
+            ["state"] = request.State,
+        });
+
+        result.Error.Message.Should().Contain("unauthorized_client").And.Contain("AADSTS700016");
+    }
+
+    [Fact]
+    public async Task Failed_code_exchange_names_the_error_code_and_stores_nothing()
+    {
+        var handler = new RoutingHandler().On("auth.example/token", HttpStatusCode.Unauthorized, """{"error":"invalid_client","error_description":"Unauthorized"}""");
+        var store = new InMemorySecureTokenStore();
+        var session = Session(handler, store);
+        var request = session.TryCreateAuthorizationRequest(Callback).Value;
+
+        var result = await session.CompleteSignInAsync(request, new Dictionary<string, string> { ["code"] = "CODE", ["state"] = request.State });
+
+        result.Error.Code.Should().Be("auth.failed");
+        result.Error.Message.Should().Contain("invalid_client").And.Contain("Client-Secret");
+        (await store.GetAsync("oauth:Google")).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Google_login_without_calendar_permission_is_rejected()
+    {
+        var handler = new RoutingHandler().On("oauth2.googleapis.com/token", HttpStatusCode.OK,
+            """{"access_token":"AT1","refresh_token":"RT1","expires_in":3599,"scope":"openid https://www.googleapis.com/auth/userinfo.email"}""");
+        var store = new InMemorySecureTokenStore();
+        var session = Session(handler, store, GoogleCalendar.GoogleOAuth.Create("client-1", "secret-1"));
+        var request = session.TryCreateAuthorizationRequest(Callback).Value;
+
+        var result = await session.CompleteSignInAsync(request, new Dictionary<string, string> { ["code"] = "CODE", ["state"] = request.State });
+
+        result.Error.Code.Should().Be("auth.scope");
+        result.Error.Message.Should().Contain("Kalender");
+        (await store.GetAsync("oauth:Google")).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Google_login_with_calendar_permission_is_stored()
+    {
+        var handler = new RoutingHandler().On("oauth2.googleapis.com/token", HttpStatusCode.OK,
+            """{"access_token":"AT1","refresh_token":"RT1","expires_in":3599,"scope":"https://www.googleapis.com/auth/calendar openid https://www.googleapis.com/auth/userinfo.email"}""");
+        var store = new InMemorySecureTokenStore();
+        var session = Session(handler, store, GoogleCalendar.GoogleOAuth.Create("client-1", "secret-1"));
+        var request = session.TryCreateAuthorizationRequest(Callback).Value;
+
+        var result = await session.CompleteSignInAsync(request, new Dictionary<string, string> { ["code"] = "CODE", ["state"] = request.State });
+
+        result.IsSuccess.Should().BeTrue(result.IsFailure ? result.Error.Message : string.Empty);
+        (await store.GetAsync("oauth:Google")).Should().Contain("RT1");
+    }
+
+    [Theory]
+    [InlineData("read", false)]
+    [InlineData("read,activity:read", true)]
+    [InlineData("read,activity:read_all", true)]
+    public async Task Strava_checks_granted_scope_from_the_callback(string scope, bool connected)
+    {
+        var handler = new RoutingHandler().On("strava.com/oauth/token", HttpStatusCode.OK,
+            """{"access_token":"AT1","refresh_token":"RT1","expires_at":1893456000,"athlete":{"firstname":"Max","lastname":"Muster"}}""");
+        var session = Session(handler, new InMemorySecureTokenStore(), Strava.StravaOAuth.Create("1234", "secret"));
+        var request = session.TryCreateAuthorizationRequest(Callback).Value;
+
+        var result = await session.CompleteSignInAsync(request, new Dictionary<string, string> { ["code"] = "CODE", ["state"] = request.State, ["scope"] = scope });
+
+        result.IsSuccess.Should().Be(connected);
+    }
+
+    [Fact]
+    public void Google_requests_offline_access_with_consent_and_calendar_scope()
+    {
+        var settings = GoogleCalendar.GoogleOAuth.Create("id", "secret");
+
+        settings.AuthorizeEndpoint.Should().Be(new Uri("https://accounts.google.com/o/oauth2/v2/auth"));
+        settings.TokenEndpoint.Should().Be(new Uri("https://oauth2.googleapis.com/token"));
+        settings.Scope.Split(' ').Should().Contain("https://www.googleapis.com/auth/calendar");
+        settings.ExtraAuthorizeParameters.Should().Contain("access_type", "offline").And.Contain("prompt", "consent");
+    }
+
+    [Fact]
     public void Microsoft_web_settings_use_tenant_and_offline_access()
     {
         var settings = MicrosoftOAuth.Create(new MicrosoftOptions { ClientId = "id", ClientSecret = "secret", TenantId = "contoso" });
