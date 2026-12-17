@@ -228,6 +228,16 @@ Nach dem Ändern der `.env`: `docker compose up -d app`.
 - Digest: Zeile „Sport: 2/3 diese Woche · 35/50 km · Serie 4 Wo. · zuletzt …“ (km/Zeit nur mit Ziel).
 - Trennen des Strava-Kontos löscht die gespeicherten Aktivitäten.
 
+## Sync: Löschungen bestätigen
+
+Wird ein Original gelöscht, merkt der Sync das Löschen der Spiegelungen nur vor („Löschung offen“). Auf der Seite
+*Sync* stehen diese Einträge im Report mit Titel, Zielkalender und Datum. Pro Eintrag lässt sich „Löschen“ antippen
+(rückgängig mit „Behalten“), oben gibt es „Alle markieren“ und „Keine“. „N Spiegelungen löschen“ startet dann einen
+echten Sync (`SyncRequest.ConfirmedDeletes`), bei dem **nur** die markierten Spiegelungen gelöscht werden; die übrigen
+bleiben vorgemerkt. Die Engine prüft dabei alles neu: Gelöscht wird nur, was das Ledger als app-erzeugt kennt und
+dessen Original weiterhin fehlt. War der Report ein Dry-Run, werden im selben Lauf auch die übrigen Änderungen der
+Vorschau übernommen (Hinweis auf der Seite). Der Schalter „Löschungen ausführen“ bestätigt wie bisher alle auf einmal.
+
 ## Aufgaben
 Einfache To-do-Liste je Konto unter `/aufgaben` (Seitenleiste „Aufgaben“, am Handy über die Dashboard-Kachel).
 - Aufgabe mit Titel, optional Datum und Uhrzeit. Gruppiert nach Überfällig, Heute, Demnächst, Ohne Datum.

@@ -356,6 +356,18 @@ h1:focus { outline: none; }
 
 .counters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 
+/* Sync: vorgemerkte Löschungen einzeln bestätigen (große Tippflächen fürs Handy) */
+.pending-deletes {
+    display: flex; flex-direction: column; gap: 10px;
+    margin-bottom: 12px; padding: 12px; border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--negative) 8%, transparent);
+}
+.pending-deletes p { margin: 0; }
+.pending-deletes .btn, .delete-choice .btn { min-height: 44px; }
+.pending-deletes .button-row .btn { flex: 1 1 120px; }
+.delete-choice { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.delete-choice .btn { flex: 1 1 120px; }
+
 .log {
     margin: 0;
     white-space: pre-wrap;
