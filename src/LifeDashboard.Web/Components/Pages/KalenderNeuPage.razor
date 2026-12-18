@@ -1,0 +1,71 @@
+@page "/kalender/neu"
+@using LifeDashboard.Core.CalendarEditing
+@inject SyncCoordinator Sync
+@inject NavigationManager Navigation
+
+<PageTitle>Neuer Termin · Life Dashboard</PageTitle>
+
+<div class="page narrow cal-page">
+    <PageHeader Title="Neuer Termin" Back="kalender" BackLabel="Kalender" />
+
+    @if (writable is null)
+    {
+        <p class="muted">Lädt …</p>
+    }
+    else if (writable.Count == 0 || draft is null)
+    {
+        <p class="muted">Zum Anlegen von Terminen einen eigenen Google- oder Outlook-Kalender verbinden (Einstellungen).</p>
+    }
+    else
+    {
+        <div class="tile">
+            <EventForm Draft="draft" Calendars="writable" Busy="busy" Error="@error" SubmitLabel="Anlegen" OnSubmit="SaveAsync" />
+        </div>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<CalendarInfo>? writable;
+    private EventDraft? draft;
+    private bool busy;
+    private string? error;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        var calendars = await Sync.GetWritableCalendarsAsync();
+        draft = calendars.Count > 0 ? await Sync.NewEventDraftAsync() : null;
+        writable = calendars;
+        StateHasChanged();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (draft is null || busy)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            var result = await Sync.CreateEventAsync(draft);
+            if (result.IsFailure)
+            {
+                error = result.Error.Message;
+                return;
+            }
+
+            Navigation.NavigateTo("kalender?meldung=angelegt");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

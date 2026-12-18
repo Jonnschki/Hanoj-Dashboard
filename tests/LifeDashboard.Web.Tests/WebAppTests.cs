@@ -113,6 +113,9 @@ public sealed class WebAppTests(DashboardFactory factory) : IClassFixture<Dashbo
     [Theory]
     [InlineData("/")]
     [InlineData("/einstellungen")]
+    [InlineData("/finanzen/position")]
+    [InlineData("/finanzen/import")]
+    [InlineData("/finanzen/kategorien")]
     [InlineData("/export/termine.csv")]
     [InlineData("/konten/google/verbinden")]
     public async Task Everything_requires_login(string path)
@@ -172,11 +175,18 @@ public sealed class WebAppTests(DashboardFactory factory) : IClassFixture<Dashbo
     [InlineData("/sport", "Sport")]
     [InlineData("/einstellungen", "Strava &amp; Sport")]
     [InlineData("/digest", "Daily Digest")]
-    [InlineData("/finanzen", "CSV-Import")]
+    [InlineData("/finanzen", "href=\"finanzen/position\"")]
+    [InlineData("/finanzen", "href=\"finanzen/import\"")]
+    [InlineData("/finanzen/position", "Einstandspreis")]
+    [InlineData("/finanzen/import", "CSV-Datei")]
+    [InlineData("/finanzen/kategorien", "Regel merken")]
+    [InlineData("/news", "aria-label=\"Region\"")]
     [InlineData("/mehr", "Finanzen")]
     [InlineData("/mehr", "href=\"rueckblick\"")]
     [InlineData("/mehr", "href=\"gewohnheiten\"")]
-    [InlineData("/gewohnheiten", "Neue Gewohnheit")]
+    [InlineData("/gewohnheiten", "href=\"gewohnheiten/neu\"")]
+    [InlineData("/gewohnheiten/neu", "Wie oft?")]
+    [InlineData("/gewohnheiten/gibt-es-nicht", "nicht gefunden")]
     public async Task Pages_render_for_signed_in_user(string path, string expected)
     {
         var client = await factory.SignedInClientAsync();
@@ -185,6 +195,21 @@ public sealed class WebAppTests(DashboardFactory factory) : IClassFixture<Dashbo
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         (await response.Content.ReadAsStringAsync()).Should().Contain(expected);
+    }
+
+    [Fact]
+    public async Task Habit_detail_page_shows_history_and_yesterday_action()
+    {
+        var store = factory.UserServices().GetRequiredService<LifeDashboard.Infrastructure.Persistence.SqliteHabitStore>();
+        var reading = (await store.GetHabitsAsync()).First(h => h.Name == "Lesen");
+        var client = await factory.SignedInClientAsync();
+
+        var list = await (await client.GetAsync("/gewohnheiten")).Content.ReadAsStringAsync();
+        var detail = await client.GetAsync($"/gewohnheiten/{reading.Id}");
+
+        list.Should().Contain($"href=\"gewohnheiten/{reading.Id}\"").And.NotContain("Gestern nachtragen", "nachtragen geht nur noch in den Details");
+        detail.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await detail.Content.ReadAsStringAsync()).Should().Contain("Serie").And.Contain("Diese Woche").And.Contain("Gestern erledigt").And.Contain("Archivieren");
     }
 
     [Fact]

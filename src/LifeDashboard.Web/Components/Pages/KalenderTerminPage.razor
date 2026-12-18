@@ -1,0 +1,199 @@
+@page "/kalender/termin"
+@using LifeDashboard.Core.CalendarEditing
+@inject SyncCoordinator Sync
+@inject IClock Clock
+@inject NavigationManager Navigation
+
+<PageTitle>Termin · Life Dashboard</PageTitle>
+
+<div class="page narrow cal-page">
+    @if (!loaded)
+    {
+        <PageHeader Title="Termin" Back="kalender" BackLabel="Kalender" />
+        <p class="muted">Lädt …</p>
+    }
+    else if (found is not { } f)
+    {
+        <PageHeader Title="Termin" Back="kalender" BackLabel="Kalender" />
+        <p class="muted">Termin nicht gefunden. Vielleicht wurde er inzwischen geändert oder gelöscht.</p>
+    }
+    else if (draft is not null)
+    {
+        <PageHeader Title="Termin bearbeiten" Subtitle="@f.Calendar.Name" Back="kalender" BackLabel="Kalender" />
+
+        <div class="tile">
+            <EventForm Draft="draft" Provider="f.Calendar.Provider" Busy="busy" Error="@(confirmDelete ? null : error)" OnSubmit="SaveAsync" />
+        </div>
+
+        @if (confirmDelete)
+        {
+            <div class="pending-deletes" role="alertdialog" aria-label="Löschen bestätigen">
+                <p><strong>„@f.Event.Title“ wirklich löschen?</strong></p>
+                <p class="muted">Der Termin wird in deinem Kalender gelöscht. Das lässt sich hier nicht rückgängig machen.</p>
+                <div class="button-row">
+                    <button class="btn btn-danger" type="button" disabled="@busy" @onclick="DeleteAsync">Ja, löschen</button>
+                    <button class="btn btn-secondary" type="button" disabled="@busy" @onclick="() => confirmDelete = false">Behalten</button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <button class="link-action danger cal-delete" type="button" disabled="@busy" @onclick="() => confirmDelete = true">Termin löschen</button>
+        }
+    }
+    else
+    {
+        var item = EventItem.From(f.Calendar, f.Event, includeDate: true);
+        <PageHeader Title="@f.Event.Title" Subtitle="@item.When" Back="kalender" BackLabel="Kalender" />
+
+        <div class="tile">
+            <dl class="cal-facts">
+                <div>
+                    <dt>Kalender</dt>
+                    <dd>@f.Calendar.Name <span class="badge">@item.Badge</span></dd>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(f.Event.Location))
+                {
+                    <div>
+                        <dt>Ort</dt>
+                        <dd>@f.Event.Location</dd>
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(f.Event.Description))
+                {
+                    <div>
+                        <dt>Notizen</dt>
+                        <dd class="cal-notes">@f.Event.Description</dd>
+                    </div>
+                }
+            </dl>
+        </div>
+
+        <p class="muted small cal-hint">@EventEditor.ReadOnlyHint(EventEditor.Editability(f.Calendar, f.Event))</p>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "kalender")]
+    public string? CalendarId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "id")]
+    public string? EventId { get; set; }
+
+    private bool loaded;
+    private (CalendarInfo Calendar, CalendarEvent Event)? found;
+
+    // Nur bei eigenen Originalen gesetzt; sonst Nur-Ansicht.
+    private EventDraft? draft;
+    private bool confirmDelete;
+    private bool busy;
+    private string? error;
+
+    // Erst nach dem ersten Rendern laden (nicht schon beim Vorrendern); danach bei geänderten Query-Parametern neu laden.
+    private bool rendered;
+    private string? loadedKey;
+
+    private string Key => $"{CalendarId}\n{EventId}";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        rendered = true;
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (rendered && Key != loadedKey)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        loadedKey = Key;
+        found = null;
+        draft = null;
+        confirmDelete = false;
+        error = null;
+
+        if (!string.IsNullOrEmpty(CalendarId) && !string.IsNullOrEmpty(EventId))
+        {
+            var events = await Sync.GetEventsAsync(DateRange.Around(Clock.UtcNow, TimeSpan.FromDays(1), TimeSpan.FromDays(60)));
+            foreach (var x in events)
+            {
+                if (x.Calendar.Id == CalendarId && x.Event.Id == EventId)
+                {
+                    found = x;
+                    break;
+                }
+            }
+        }
+
+        if (found is { } f && EventEditor.Editability(f.Calendar, f.Event) == EventEditability.Editable)
+        {
+            draft = EventEditor.DraftFrom(f.Event, Clock.LocalTimeZone);
+        }
+
+        loaded = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (found is not { } f || draft is null || busy)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            var result = await Sync.UpdateEventAsync(f.Event, draft);
+            if (result.IsFailure)
+            {
+                error = result.Error.Message;
+                return;
+            }
+
+            Navigation.NavigateTo("kalender?meldung=gespeichert");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (found is not { } f || busy)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            var result = await Sync.DeleteEventAsync(f.Event);
+            if (result.IsFailure)
+            {
+                error = result.Error.Message;
+                confirmDelete = false;
+                return;
+            }
+
+            Navigation.NavigateTo("kalender?meldung=geloescht");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

@@ -1,0 +1,94 @@
+@page "/finanzen/position"
+@using LifeDashboard.Core.Finance
+@using LifeDashboard.Infrastructure.Persistence
+@inject SqliteFinanceStore Store
+@inject IMarketDataProvider Markets
+@inject IClock Clock
+@inject NavigationManager Nav
+
+<PageTitle>Position hinzufügen · Life Dashboard</PageTitle>
+
+@* Unterseite von Finanzen: neue Depot-Position. Nach dem Speichern geht es zurück zur Übersicht. *@
+<div class="page narrow">
+    <PageHeader Title="Position hinzufügen" Back="finanzen" BackLabel="Finanzen" />
+
+    <Tile>
+        <form class="form-stack" @onsubmit="AddHoldingAsync">
+            <label class="field">
+                <span class="field-label">Symbol</span>
+                <input class="input" placeholder="z. B. VWCE.DE" maxlength="@Holding.MaxSymbolLength" autocapitalize="characters" @bind="newSymbol" />
+                <span class="muted small">Yahoo-Schreibweise wie in der Watchlist, z. B. AAPL, VWCE.DE, EUNL.DE</span>
+            </label>
+            <div class="fin-pair">
+                <label class="field">
+                    <span class="field-label">Stück</span>
+                    <input class="input" type="number" inputmode="decimal" step="any" min="0" @bind="newQuantity" />
+                </label>
+                <label class="field">
+                    <span class="field-label">Einstandspreis</span>
+                    <input class="input" type="number" inputmode="decimal" step="any" min="0" placeholder="je Stück" @bind="newPrice" />
+                </label>
+            </div>
+            <label class="field">
+                <span class="field-label">Name <span class="muted">(optional)</span></span>
+                <input class="input" maxlength="60" @bind="newName" />
+            </label>
+
+            @if (!string.IsNullOrEmpty(holdingMessage))
+            {
+                <p class="notice @(holdingError ? "notice-error" : "")" role="status">@holdingMessage</p>
+            }
+
+            <div class="form-actions">
+                <button class="btn btn-primary" type="submit" disabled="@busy">Hinzufügen</button>
+            </div>
+            <p class="muted small">Werte werden je Währung gezeigt, ohne Umrechnung.</p>
+        </form>
+    </Tile>
+</div>
+
+@code {
+    private bool busy;
+    private string newSymbol = string.Empty;
+    private decimal? newQuantity;
+    private decimal? newPrice;
+    private string? newName;
+    private string? holdingMessage;
+    private bool holdingError;
+
+    private async Task AddHoldingAsync()
+    {
+        busy = true;
+        try
+        {
+            var created = Holding.Create(newSymbol, newName, newQuantity ?? 0, newPrice ?? -1, Clock.UtcNow);
+            if (created.IsFailure)
+            {
+                (holdingMessage, holdingError) = (created.Error.Message, true);
+                return;
+            }
+
+            var check = await Markets.GetQuotesAsync([created.Value.Symbol]);
+            if (check.IsSuccess && check.Value.Count == 0)
+            {
+                (holdingMessage, holdingError) = ($"Zum Symbol {created.Value.Symbol} gibt es keinen Kurs. Schreibweise prüfen (z. B. VWCE.DE statt VWCE).", true);
+                return;
+            }
+
+            await Store.SaveHoldingAsync(created.Value);
+            if (check.IsSuccess)
+            {
+                Nav.NavigateTo("finanzen");
+                return;
+            }
+
+            // Gespeichert, aber ohne Kurs: Hinweis zeigen und Formular für die nächste Position leeren.
+            (holdingMessage, holdingError) = ("Gespeichert; der Kurs ist gerade nicht abrufbar.", false);
+            (newSymbol, newName, newQuantity, newPrice) = (string.Empty, null, null, null);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

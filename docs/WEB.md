@@ -399,14 +399,19 @@ Einfache To-do-Liste je Konto unter `/aufgaben` (Seitenleiste „Aufgaben“, am
   (Bezugsdatum der Serie) kamen mit Migration 5.
 
 ### Aufgaben verwalten und im Kalender einplanen
+- **Aufbau (ruhig, mit Unterseiten):** Die Liste `/aufgaben` zeigt je Aufgabe nur Abhaken und eine Zeile mit Infos;
+  oben eine einzeilige Schnelleingabe (Heute/Morgen/Ohne Datum erscheinen erst beim Tippen), Filter-Chips (wischbar)
+  und die Suche hinter der Lupe. Erledigte sind eingeklappt. Antippen öffnet `/aufgaben/{Id}` (Bearbeiten,
+  Wiederholung, Wichtigkeit, Liste, Notizen, Erledigt, Auf morgen, Überspringen, Löschen mit Rückfrage);
+  Einplanen und Verschieben liegt auf `/aufgaben/{Id}/einplanen` (Dauer, freie Zeiten als Auswahl, „Andere Zeit …“).
 - **Listen und Wichtigkeit:** Jede Aufgabe kann einer Liste angehören („Arbeit“, „Einkauf“) und wichtig, normal oder
   unwichtig sein. Wichtige stehen je Tag oben (⭐, farbiger Rand), unwichtige unten. Beim Bearbeiten kommen Liste,
   Wichtigkeit und **Notizen** dazu.
 - **Schnelleingabe:** Im Titelfeld legt `#Arbeit` die Liste fest (nur das erste `#Wort`), ein alleinstehendes `!` macht
   die Aufgabe wichtig: „Steuer abgeben #Finanzen !“. Ist ein Listen-Filter aktiv, landen neue Aufgaben in dieser Liste.
 - **Filter:** Suche (Titel, Notizen, Liste), „⭐ Wichtig“, je Liste mit Anzahl offener Aufgaben, „Ohne Liste“.
-- **Im Kalender einplanen (Zeitblock):** Beim Bearbeiten „Zeit einplanen …“: Dauer wählen (15 Min. bis 2 Std.),
-  einen der vorgeschlagenen freien Zeitpunkte antippen oder Datum/Uhrzeit selbst setzen, Kalender wählen, „Einplanen“.
+- **Im Kalender einplanen (Zeitblock):** In der Aufgabe „Zeit einplanen“: Dauer wählen (15 Min. bis 2 Std.),
+  einen der vorgeschlagenen freien Zeitpunkte wählen oder „Andere Zeit …“, Kalender wählen, „Einplanen“.
   - Es entsteht ein normaler Termin im gewählten **eigenen** Kalender (über `OwnEventWriter` und das Schreib-Tor,
     also nie in geteilten Kalendern) mit dem Titel der Aufgabe und dem Hinweis „Aufgabe aus dem Life Dashboard“.
     Der Sync spiegelt ihn wie jeden anderen Termin.
@@ -419,18 +424,20 @@ Einfache To-do-Liste je Konto unter `/aufgaben` (Seitenleiste „Aufgaben“, am
   - Bei Serien gilt der Block nur für diesen Termin; der nächste ist wieder ungeplant.
   - Wird der Termin direkt in Google/Outlook verschoben, zeigt die Aufgabe weiter die ursprüngliche Zeit.
 - **Kalender-Seite:** Fällige Aufgaben ohne Termin stehen unter dem jeweiligen Tag (überfällige bei heute), mit
-  Abhaken und „Einplanen“ (öffnet `/aufgaben?plan=…`). Eingeplante Termine tragen das Abzeichen „Aufgabe“.
+  Abhaken; der Titel öffnet die Aufgabe (`/aufgaben/{Id}`). Eingeplante Termine tragen das Abzeichen „Aufgabe“.
 - Ablage: Spalten `ListName`, `Priority` (Text, Standard `Normal`), `Notes`, `PlanCalendarId`, `PlanEventId`,
   `PlanStartUtcTicks`, `PlanMinutes` (Migration 7). Logik in `Core/Todos` (`TodoFilter`, `TodoQuickAdd`,
   `TodoScheduling`), Orchestrierung in `Web/Services/TodoCalendarService`.
 
 ## Gewohnheiten
 Habit-Tracker je Konto unter `/gewohnheiten` (Seitenleiste, am Handy unter „Mehr“ und über die Dashboard-Kachel).
-- Gewohnheit mit Name, optional Emoji und Ziel **täglich** oder **X-mal pro Woche** (1–7). Bearbeiten (⋯): Name,
-  Emoji, Ziel, nach oben/unten verschieben, archivieren. Archivierte behalten ihren Verlauf, lassen sich
-  wiederherstellen oder endgültig löschen (mit Rückfrage).
-- **Abhaken** mit einem Tipp auf den runden Knopf (nochmal tippen nimmt es zurück); „Gestern nachtragen“, falls
-  vergessen. Weiter zurück geht bewusst nicht.
+- Übersicht: je Gewohnheit eine ruhige Zeile (Abhaken für heute, Name, Ziel · Serie); ein Tipp auf die Zeile öffnet
+  die Details `/gewohnheiten/{id}`. Neu anlegen über „+“ auf der Unterseite `/gewohnheiten/neu`.
+- Gewohnheit mit Name, optional Emoji und Ziel **täglich** oder **X-mal pro Woche** (1–7). In den Details: Bearbeiten
+  (Name, Emoji, Ziel, nach oben/unten verschieben) und Archivieren (mit Rückfrage). Archivierte stehen eingeklappt
+  unter der Liste, behalten ihren Verlauf und lassen sich wiederherstellen oder endgültig löschen (mit Rückfrage).
+- **Abhaken** mit einem Tipp auf den runden Knopf (nochmal tippen nimmt es zurück); „Gestern nachtragen“ (bzw.
+  rückgängig) in den Details, falls vergessen. Weiter zurück geht bewusst nicht.
 - Je Gewohnheit: **Serie** (täglich: Tage in Folge; X/Woche: Wochen in Folge mit erreichtem Ziel; ein heute bzw.
   diese Woche noch offenes Ziel bricht die Serie nicht), Fortschritt der Woche (z. B. 3/4) und eine Punktreihe
   (7 Tage bzw. 4 Wochen). Wochen beginnen am Montag, „heute“ gilt in der Zeitzone des Servers (`TZ`).
