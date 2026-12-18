@@ -1,209 +1,85 @@
 @page "/kalender"
-@using LifeDashboard.Core.CalendarEditing
 @using LifeDashboard.Core.Todos
 @using LifeDashboard.Infrastructure.Persistence
 @inject SyncCoordinator Sync
 @inject SqliteTodoStore Todos
 @inject TodoCalendarService Planner
 @inject IClock Clock
-@inject IJSRuntime JS
 
 <PageTitle>Kalender · Life Dashboard</PageTitle>
 
-<div class="page narrow">
-    <div class="cal-head">
-        <div>
-            <h1 class="page-title">Nächste 14 Tage</h1>
-            <p class="muted">Alle Kalender inkl. geteilter (read-only) Kalender und deine fälligen Aufgaben. Tippe auf einen Termin für Details.</p>
-        </div>
-        @if (writable is { Count: > 0 } && draft is null)
-        {
-            <button class="btn btn-primary cal-new" type="button" @onclick="StartNewAsync">+ Neuer Termin</button>
-        }
-    </div>
+<div class="page narrow cal-page">
+    <PageHeader Title="Kalender" Subtitle="Nächste 14 Tage">
+        <Actions>
+            @if (writable is { Count: > 0 })
+            {
+                <a class="round-btn" href="kalender/neu" aria-label="Neuer Termin" title="Neuer Termin">+</a>
+            }
+        </Actions>
+    </PageHeader>
 
     @if (!string.IsNullOrEmpty(notice))
     {
         <p class="notice" role="status">@notice</p>
     }
 
-    @if (draft is not null)
-    {
-        var d = draft;
-        <Tile Title="@(editing is null ? "Neuer Termin" : "Termin bearbeiten")">
-            <form class="event-form" @onsubmit="SaveAsync">
-                <label class="field">
-                    <span class="field-label">Titel</span>
-                    <input class="input" maxlength="@EventDraft.MaxTitleLength" @bind="d.Title" placeholder="z. B. Arzttermin" />
-                </label>
-
-                @if (editing is null)
-                {
-                    <label class="field">
-                        <span class="field-label">Kalender</span>
-                        <select class="input" @bind="d.CalendarId">
-                            @foreach (var c in writable ?? [])
-                            {
-                                <option value="@c.Id">@c.Name</option>
-                            }
-                        </select>
-                    </label>
-                }
-                else
-                {
-                    <p class="muted">Kalender: @editing.Value.Calendar.Name</p>
-                }
-
-                <label class="switch-row">
-                    <span>Ganztägig</span>
-                    <input class="switch" type="checkbox" role="switch" @bind="d.IsAllDay" />
-                </label>
-
-                <div class="field">
-                    <span class="field-label">Beginn</span>
-                    <div class="when-row @(d.IsAllDay ? "all-day" : "")">
-                        <input class="input" type="date" aria-label="Beginn Datum" @bind:get="d.StartDate" @bind:set="d.ChangeStartDate" />
-                        @if (!d.IsAllDay)
-                        {
-                            <input class="input" type="time" aria-label="Beginn Uhrzeit" @bind:get="d.StartTime" @bind:set="d.ChangeStartTime" />
-                        }
-                    </div>
-                </div>
-
-                <div class="field">
-                    <span class="field-label">Ende</span>
-                    <div class="when-row @(d.IsAllDay ? "all-day" : "")">
-                        <input class="input" type="date" aria-label="Ende Datum" @bind="d.EndDate" />
-                        @if (!d.IsAllDay)
-                        {
-                            <input class="input" type="time" aria-label="Ende Uhrzeit" @bind="d.EndTime" />
-                        }
-                    </div>
-                </div>
-
-                <label class="field">
-                    <span class="field-label">Ort (optional)</span>
-                    <input class="input" maxlength="@EventDraft.MaxTextLength" @bind="d.Location" />
-                </label>
-
-                <label class="field">
-                    <span class="field-label">Notizen (optional)</span>
-                    <textarea class="input event-notes" rows="3" maxlength="@EventDraft.MaxTextLength" @bind="d.Notes"></textarea>
-                </label>
-                @if (editing?.Calendar.Provider == ProviderKind.Microsoft)
-                {
-                    <p class="muted small">Outlook: Geänderte Notizen werden als reiner Text gespeichert (Formatierung geht verloren).</p>
-                }
-
-                @if (!string.IsNullOrEmpty(error))
-                {
-                    <p class="notice notice-error" role="alert">@error</p>
-                }
-
-                @if (confirmDelete)
-                {
-                    <div class="pending-deletes" role="alertdialog" aria-label="Löschen bestätigen">
-                        <p><strong>„@editing?.Event.Title“ wirklich löschen?</strong></p>
-                        <p class="muted">Der Termin wird in deinem Kalender gelöscht. Das lässt sich hier nicht rückgängig machen.</p>
-                        <div class="button-row">
-                            <button class="btn btn-danger" type="button" disabled="@busy" @onclick="DeleteAsync">Ja, löschen</button>
-                            <button class="btn btn-secondary" type="button" disabled="@busy" @onclick="() => confirmDelete = false">Behalten</button>
-                        </div>
-                    </div>
-                }
-                else
-                {
-                    <div class="button-row event-actions">
-                        <button class="btn btn-primary" type="submit" disabled="@busy">Speichern</button>
-                        <button class="btn btn-secondary" type="button" disabled="@busy" @onclick="Close">Abbrechen</button>
-                        @if (editing is not null)
-                        {
-                            <button class="btn btn-danger-text event-delete" type="button" disabled="@busy" @onclick="() => confirmDelete = true">Löschen …</button>
-                        }
-                    </div>
-                }
-            </form>
-        </Tile>
-    }
-    else if (viewing is { } v)
-    {
-        <Tile Title="Termin">
-            <div class="event-detail">
-                <strong class="event-detail-title">@v.Event.Title</strong>
-                <span>@EventItem.From(v.Calendar, v.Event, includeDate: true).When</span>
-                <span class="muted">@v.Calendar.Name</span>
-                @if (!string.IsNullOrWhiteSpace(v.Event.Location))
-                {
-                    <span>Ort: @v.Event.Location</span>
-                }
-                @if (!string.IsNullOrWhiteSpace(v.Event.Description))
-                {
-                    <p class="description">@v.Event.Description</p>
-                }
-                <p class="notice">@EventEditor.ReadOnlyHint(EventEditor.Editability(v.Calendar, v.Event))</p>
-                <div class="button-row">
-                    <button class="btn btn-secondary" type="button" @onclick="Close">Schließen</button>
-                </div>
-            </div>
-        </Tile>
-    }
-
-    @if (writable is { Count: 0 } && days is not null)
-    {
-        <p class="muted small">Termine anlegen geht, sobald ein eigener Google- oder Outlook-Kalender verbunden ist (Einstellungen).</p>
-    }
-
     @if (days is null)
     {
         <p class="muted">Lädt …</p>
     }
-    else if (days.Count == 0)
-    {
-        <p class="muted">Keine Termine und keine fälligen Aufgaben.</p>
-    }
     else
     {
+        @if (writable is { Count: 0 })
+        {
+            <p class="muted small">Zum Anlegen von Terminen einen eigenen Kalender verbinden (Einstellungen).</p>
+        }
+
+        @if (days.Count == 0)
+        {
+            <p class="muted">Keine Termine und keine fälligen Aufgaben.</p>
+        }
+
         @foreach (var day in days)
         {
-            <Tile Title="@day.Title">
-                <ul class="list">
-                    @foreach (var row in day.Rows)
-                    {
-                        var e = row.Item;
-                        <li>
-                            <button class="event event-button" type="button" @onclick="() => OpenAsync(row)">
-                                <span class="muted when">@e.When</span>
-                                <span class="event-body">
-                                    <strong>@e.Title</strong>
-                                    <span class="meta">
-                                        <span class="muted">@e.CalendarName</span> <span class="badge">@e.Badge</span>
-                                        @if (planned.TryGetValue(row.Event.Id, out var task))
-                                        {
-                                            <span class="badge badge-task">@(task.IsDone ? "✓ Aufgabe erledigt" : "Aufgabe")</span>
-                                        }
+            <section class="cal-day" aria-label="@day.Title">
+                <h2 class="section-label">@day.Title</h2>
+                <div class="tile">
+                    <ul class="list cal-list">
+                        @foreach (var row in day.Rows)
+                        {
+                            var e = row.Item;
+                            <li>
+                                <a class="row-link cal-row" href="@EventLink(row)">
+                                    <span class="cal-when">@e.When</span>
+                                    <span class="row-main">
+                                        <span class="cal-title">@e.Title</span>
+                                        <span class="row-sub">
+                                            <span>@e.CalendarName</span>
+                                            <span class="badge">@e.Badge</span>
+                                            @if (planned.TryGetValue(row.Event.Id, out var task))
+                                            {
+                                                <span class="badge badge-task">@(task.IsDone ? "✓ Aufgabe erledigt" : "Aufgabe")</span>
+                                            }
+                                        </span>
                                     </span>
-                                </span>
-                            </button>
-                        </li>
-                    }
-                </ul>
-                @if (day.Tasks.Count > 0)
-                {
-                    <ul class="list cal-tasks" aria-label="Fällige Aufgaben">
+                                </a>
+                            </li>
+                        }
                         @foreach (var todo in day.Tasks)
                         {
-                            <li class="todo">
-                                <input type="checkbox" aria-label="Erledigt" @onchange="() => CompleteTaskAsync(todo)" />
-                                <span class="todo-text">
-                                    <span>@(todo.Priority == TodoPriority.High ? "⭐ " : "")@todo.Title</span>
-                                    <span class="muted small">Aufgabe@(todo.DueDate < Today ? " · überfällig" : "")@(todo.DueTime is { } t ? " · " + t.ToString("HH:mm") : "")</span>
-                                </span>
-                                <a class="btn btn-secondary btn-small" href="aufgaben?plan=@todo.Id">Einplanen</a>
+                            <li class="todo cal-task">
+                                <input type="checkbox" aria-label="„@todo.Title“ erledigt" @onchange="() => CompleteTaskAsync(todo)" />
+                                <a class="row-link cal-task-link" href="aufgaben/@todo.Id">
+                                    <span class="row-main">
+                                        <span>@(todo.Priority == TodoPriority.High ? "⭐ " : "")@todo.Title</span>
+                                        <span class="row-sub">Aufgabe@(todo.DueDate < Today ? " · überfällig" : "")@(todo.DueTime is { } t ? " · " + t.ToString("HH:mm") : "")</span>
+                                    </span>
+                                </a>
                             </li>
                         }
                     </ul>
-                }
-            </Tile>
+                </div>
+            </section>
         }
     }
 </div>
@@ -213,6 +89,10 @@
 
     private sealed record DayGroup(string Title, IReadOnlyList<Row> Rows, IReadOnlyList<TodoItem> Tasks);
 
+    /// <summary>Rückmeldung einer Unterseite (angelegt, gespeichert, geloescht).</summary>
+    [SupplyParameterFromQuery(Name = "meldung")]
+    public string? Meldung { get; set; }
+
     // Termine, die zu einer eingeplanten Aufgabe gehören (Termin-Id → Aufgabe)
     private Dictionary<string, TodoItem> planned = [];
 
@@ -220,15 +100,18 @@
 
     private List<DayGroup>? days;
     private IReadOnlyList<CalendarInfo>? writable;
-
-    // Formular (neu oder bearbeiten) bzw. Nur-Ansicht für fremde Termine und Spiegelungen.
-    private EventDraft? draft;
-    private (CalendarInfo Calendar, CalendarEvent Event)? editing;
-    private (CalendarInfo Calendar, CalendarEvent Event)? viewing;
-    private bool confirmDelete;
-    private bool busy;
-    private string? error;
     private string? notice;
+
+    protected override void OnParametersSet()
+    {
+        notice = Meldung switch
+        {
+            "angelegt" => "Termin angelegt.",
+            "gespeichert" => "Termin gespeichert.",
+            "geloescht" => "Termin gelöscht.",
+            _ => null,
+        };
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -240,6 +123,10 @@
         await LoadAsync();
         StateHasChanged();
     }
+
+    /// <summary>Ids können Zeichen enthalten, die in Pfaden stören – deshalb als Query-Parameter.</summary>
+    private static string EventLink(Row row)
+        => $"kalender/termin?kalender={Uri.EscapeDataString(row.Calendar.Id)}&id={Uri.EscapeDataString(row.Event.Id)}";
 
     private async Task LoadAsync()
     {
@@ -261,96 +148,17 @@
             .Union(open.Select(t => t.DueDate!.Value < today ? today : t.DueDate!.Value))
             .Order()
             .Select(day => new DayGroup(
-                day.ToString("dddd, d. MMMM", CultureInfo.GetCultureInfo("de-AT")),
+                DayTitle(day, today),
                 byDay[day].Select(x => new Row(EventItem.From(x.Calendar, x.Event, includeDate: false), x.Calendar, x.Event)).ToList(),
                 TasksOn(day)))
             .Where(d => d.Rows.Count > 0 || d.Tasks.Count > 0)
             .ToList();
     }
 
-    private async Task StartNewAsync()
+    private static string DayTitle(DateOnly day, DateOnly today)
     {
-        Reset();
-        draft = await Sync.NewEventDraftAsync();
-        await ScrollUpAsync();
-    }
-
-    private async Task OpenAsync(Row row)
-    {
-        Reset();
-        if (EventEditor.Editability(row.Calendar, row.Event) == EventEditability.Editable)
-        {
-            editing = (row.Calendar, row.Event);
-            draft = EventEditor.DraftFrom(row.Event, Clock.LocalTimeZone);
-        }
-        else
-        {
-            viewing = (row.Calendar, row.Event);
-        }
-
-        await ScrollUpAsync();
-    }
-
-    private async Task SaveAsync()
-    {
-        if (draft is null || busy)
-        {
-            return;
-        }
-
-        busy = true;
-        error = null;
-        try
-        {
-            var result = editing is { } e
-                ? await Sync.UpdateEventAsync(e.Event, draft)
-                : await Sync.CreateEventAsync(draft);
-            if (result.IsFailure)
-            {
-                error = result.Error.Message;
-                return;
-            }
-
-            var created = editing is null;
-            Reset();
-            notice = created
-                ? $"„{result.Value.Title}“ angelegt. Der nächste Sync spiegelt ihn wie jeden anderen Termin."
-                : $"„{result.Value.Title}“ gespeichert.";
-            await LoadAsync();
-        }
-        finally
-        {
-            busy = false;
-        }
-    }
-
-    private async Task DeleteAsync()
-    {
-        if (editing is not { } e || busy)
-        {
-            return;
-        }
-
-        busy = true;
-        error = null;
-        try
-        {
-            var result = await Sync.DeleteEventAsync(e.Event);
-            if (result.IsFailure)
-            {
-                error = result.Error.Message;
-                confirmDelete = false;
-                return;
-            }
-
-            Reset();
-            notice = $"„{e.Event.Title}“ gelöscht.";
-            await LoadAsync();
-        }
-        finally
-        {
-            busy = false;
-        }
+        var date = day.ToString("dddd, d. MMMM", CultureInfo.GetCultureInfo("de-AT"));
+        return day == today ? $"Heute · {date}" : day == today.AddDays(1) ? $"Morgen · {date}" : date;
     }
 
     private async Task CompleteTaskAsync(TodoItem todo)
@@ -358,29 +166,5 @@
         await Planner.CompleteAsync(todo);
         notice = $"„{todo.Title}“ erledigt.";
         await LoadAsync();
-    }
-
-    private void Close() => Reset();
-
-    private void Reset()
-    {
-        draft = null;
-        editing = null;
-        viewing = null;
-        confirmDelete = false;
-        error = null;
-        notice = null;
-    }
-
-    private async Task ScrollUpAsync()
-    {
-        try
-        {
-            await JS.InvokeVoidAsync("scrollTo", 0, 0);
-        }
-        catch (JSDisconnectedException)
-        {
-            // Verbindung weg: egal, nur Komfort.
-        }
     }
 }

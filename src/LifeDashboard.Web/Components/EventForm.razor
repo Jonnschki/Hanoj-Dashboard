@@ -1,0 +1,93 @@
+@*
+    Formular für einen Termin (neu oder bearbeiten), genutzt von /kalender/neu und /kalender/termin.
+    Die Logik (Zeiten nachziehen, Prüfen, Speichern) liegt in EventDraft/EventEditor bzw. SyncCoordinator.
+*@
+@using LifeDashboard.Core.CalendarEditing
+
+<form class="form-stack cal-form" @onsubmit="OnSubmit">
+    <label class="field">
+        <span class="field-label">Titel</span>
+        <input class="input" maxlength="@EventDraft.MaxTitleLength" @bind="Draft.Title" placeholder="z. B. Arzttermin" />
+    </label>
+
+    @if (Calendars is not null)
+    {
+        <label class="field">
+            <span class="field-label">Kalender</span>
+            <select class="input" @bind="Draft.CalendarId">
+                @foreach (var c in Calendars)
+                {
+                    <option value="@c.Id">@c.Name</option>
+                }
+            </select>
+        </label>
+    }
+
+    <label class="switch-row">
+        <span>Ganztägig</span>
+        <input class="switch" type="checkbox" role="switch" @bind="Draft.IsAllDay" />
+    </label>
+
+    <div class="field">
+        <span class="field-label">Beginn</span>
+        <div class="when-row @(Draft.IsAllDay ? "all-day" : "")">
+            <input class="input" type="date" aria-label="Beginn Datum" @bind:get="Draft.StartDate" @bind:set="Draft.ChangeStartDate" />
+            @if (!Draft.IsAllDay)
+            {
+                <input class="input" type="time" aria-label="Beginn Uhrzeit" @bind:get="Draft.StartTime" @bind:set="Draft.ChangeStartTime" />
+            }
+        </div>
+    </div>
+
+    <div class="field">
+        <span class="field-label">Ende</span>
+        <div class="when-row @(Draft.IsAllDay ? "all-day" : "")">
+            <input class="input" type="date" aria-label="Ende Datum" @bind="Draft.EndDate" />
+            @if (!Draft.IsAllDay)
+            {
+                <input class="input" type="time" aria-label="Ende Uhrzeit" @bind="Draft.EndTime" />
+            }
+        </div>
+    </div>
+
+    <label class="field">
+        <span class="field-label">Ort <span class="cal-optional">optional</span></span>
+        <input class="input" maxlength="@EventDraft.MaxTextLength" @bind="Draft.Location" />
+    </label>
+
+    <label class="field">
+        <span class="field-label">Notizen <span class="cal-optional">optional</span></span>
+        <textarea class="input event-notes" rows="3" maxlength="@EventDraft.MaxTextLength" @bind="Draft.Notes"></textarea>
+    </label>
+    @if (Provider == ProviderKind.Microsoft)
+    {
+        <p class="muted small cal-hint">Outlook speichert geänderte Notizen als reinen Text.</p>
+    }
+
+    @if (!string.IsNullOrEmpty(Error))
+    {
+        <p class="notice notice-error" role="alert">@Error</p>
+    }
+
+    <div class="form-actions">
+        <button class="btn btn-primary" type="submit" disabled="@Busy">@SubmitLabel</button>
+    </div>
+</form>
+
+@code {
+    [Parameter, EditorRequired] public EventDraft Draft { get; set; } = default!;
+
+    /// <summary>Auswahl des Kalenders (nur beim Anlegen); null blendet die Auswahl aus.</summary>
+    [Parameter] public IReadOnlyList<CalendarInfo>? Calendars { get; set; }
+
+    /// <summary>Anbieter des bearbeiteten Termins (für den Outlook-Hinweis zu Notizen).</summary>
+    [Parameter] public ProviderKind? Provider { get; set; }
+
+    [Parameter] public bool Busy { get; set; }
+
+    [Parameter] public string? Error { get; set; }
+
+    [Parameter] public string SubmitLabel { get; set; } = "Speichern";
+
+    [Parameter] public EventCallback OnSubmit { get; set; }
+}
