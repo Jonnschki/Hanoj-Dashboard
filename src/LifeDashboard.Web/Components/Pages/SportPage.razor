@@ -8,13 +8,12 @@
 <PageTitle>Sport · Life Dashboard</PageTitle>
 
 <div class="page narrow">
-    <h1 class="page-title">Sport</h1>
-    <p class="muted">@summary</p>
+    <PageHeader Title="Sport" Subtitle="@summary" />
     @if (locked)
     {
-        <Tile Title="Gesperrt">
-            <p>Die Sport-Auswertungen kommen ausschließlich aus Strava und sind erst nutzbar, wenn die Strava-Schnittstelle eingerichtet und verbunden ist (eigene Strava-API-App; Strava verlangt dafür ein aktives Abo).</p>
-            <a class="btn btn-secondary" href="einstellungen">Zu den Einstellungen</a>
+        <Tile>
+            <p class="muted">Die Auswertungen kommen aus Strava und brauchen eine eingerichtete, verbundene Strava-Schnittstelle.</p>
+            <a class="link-action" href="einstellungen">Zu den Einstellungen ›</a>
         </Tile>
     }
 
@@ -39,22 +38,23 @@
                 <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="@t2.MinutesGoal" aria-valuenow="@((int)t2.MovingTime.TotalMinutes)"><span style="width: @(t2.MinutesPercent)%"></span></div>
             }
             <p class="muted small">
-                @(week.StreakWeeks > 0 ? $"Serie: {week.StreakWeeks} {(week.StreakWeeks == 1 ? "Woche" : "Wochen")} in Folge mit erreichtem Ziel." : "Noch keine Serie – Ziel diese Woche erreichen.")
-                @(bestStreak > 0 ? $"Beste Serie: {bestStreak} {(bestStreak == 1 ? "Woche" : "Wochen")}." : string.Empty)
-                Wochenziel unter <a href="einstellungen">Einstellungen</a>.
+                @(week.StreakWeeks > 0 ? $"Serie: {week.StreakWeeks} {(week.StreakWeeks == 1 ? "Woche" : "Wochen")}" : "Noch keine Serie")@(bestStreak > 0 ? $" · beste: {bestStreak}" : string.Empty) · <a href="einstellungen">Ziel ändern</a>
             </p>
         </Tile>
     }
 
     @if (all.Count > 0)
     {
-        <Tile Title="Ausdauer">
-            <select class="input" aria-label="Zeitraum" @bind="periodIndex">
-                @for (var i = 0; i < Periods.Length; i++)
-                {
-                    <option value="@i">@Periods[i].Label</option>
-                }
-            </select>
+        <Tile>
+            <div class="sport-head">
+                <h2 class="tile-title">Ausdauer</h2>
+                <select class="input sport-period" aria-label="Zeitraum" @bind="periodIndex">
+                    @for (var i = 0; i < Periods.Length; i++)
+                    {
+                        <option value="@i">@Periods[i].Label</option>
+                    }
+                </select>
+            </div>
             @{ var endurance = SportAnalysis.Endurance(all, Clock.UtcNow.AddDays(-Periods[periodIndex].Days)); }
             @if (endurance.Count == 0)
             {
@@ -156,7 +156,7 @@
                 </ul>
                 @if (records.Count > 8 && !showAllRecords)
                 {
-                    <button class="btn btn-secondary" @onclick="() => showAllRecords = true">Alle @records.Count Übungen</button>
+                    <button class="link-action" @onclick="() => showAllRecords = true">Alle @records.Count Übungen anzeigen</button>
                 }
             }
         </Tile>
@@ -164,40 +164,45 @@
 
     @if (!locked)
     {
-        <h2 class="section-title">Letzte 30 Tage</h2>
+        <h2 class="section-label">Letzte 30 Tage</h2>
     }
     @if (recent is { Count: 0 })
     {
         <p class="muted">Keine Aktivitäten.</p>
     }
-    <div class="stack">
-        @foreach (var a in recent ?? [])
-        {
-            var workout = a.IsStrength ? HevyDescriptionParser.Parse(a.Description) : null;
-            <Tile>
-                <strong class="block">@SportAnalysis.Label(a.SportType): @a.Name</strong>
-                <span class="muted block">@Details(a, workout)</span>
-                <span class="muted small">@a.StartUtc.ToLocalTime().ToString("ddd dd.MM. HH:mm", De)</span>
-                @if (workout is not null)
+    @if (recent is { Count: > 0 })
+    {
+        <Tile>
+            <ul class="list sport-recent">
+                @foreach (var a in recent)
                 {
-                    <ul class="exercises">
-                        @foreach (var e in workout.Exercises)
+                    var workout = a.IsStrength ? HevyDescriptionParser.Parse(a.Description) : null;
+                    <li>
+                        <strong class="block">@SportAnalysis.Label(a.SportType): @a.Name</strong>
+                        <span class="muted block">@Details(a, workout)</span>
+                        <span class="muted small">@a.StartUtc.ToLocalTime().ToString("ddd dd.MM. HH:mm", De)</span>
+                        @if (workout is not null)
                         {
-                            <li><span>@e.Name</span> <span class="muted">@ExerciseSummary(e)</span></li>
+                            <ul class="exercises">
+                                @foreach (var e in workout.Exercises)
+                                {
+                                    <li><span>@e.Name</span> <span class="muted">@ExerciseSummary(e)</span></li>
+                                }
+                            </ul>
                         }
-                    </ul>
+                        else if (a.IsStrength && !string.IsNullOrWhiteSpace(a.Description))
+                        {
+                            <pre class="description">@a.Description</pre>
+                        }
+                        else if (a.IsStrength)
+                        {
+                            <p class="muted small">Keine Sätze in der Beschreibung (in Hevy beim Teilen mit Strava die Beschreibung einschalten).</p>
+                        }
+                    </li>
                 }
-                else if (a.IsStrength && !string.IsNullOrWhiteSpace(a.Description))
-                {
-                    <pre class="description">@a.Description</pre>
-                }
-                else if (a.IsStrength)
-                {
-                    <p class="muted small">Keine Sätze in der Beschreibung (in Hevy beim Teilen mit Strava die Beschreibung einschalten).</p>
-                }
-            </Tile>
-        }
-    </div>
+            </ul>
+        </Tile>
+    }
 </div>
 
 @code {

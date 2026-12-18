@@ -14,18 +14,53 @@
 <PageTitle>Dashboard · Life Dashboard</PageTitle>
 
 <div class="page">
-    <h1 class="page-title">@greeting</h1>
+    <PageHeader Title="@greeting" Subtitle="@dateLine">
+        <Actions>
+            <button class="round-btn dash-refresh @(isBusy ? "busy" : "")" title="Aktualisieren" aria-label="Aktualisieren" @onclick="LoadAsync" disabled="@isBusy" aria-busy="@(isBusy ? "true" : "false")">
+                <span class="icon" aria-hidden="true" style="--icon: url('icons/sync.svg')"></span>
+            </button>
+        </Actions>
+    </PageHeader>
 
-    <div class="actions">
-        <a class="btn btn-primary btn-refresh" href="sync?autostart=true">⟳&nbsp; Aktualisieren</a>
-        <button class="btn btn-secondary" @onclick="LoadAsync" disabled="@isBusy" aria-busy="@(isBusy ? "true" : "false")">@(isBusy ? "Lädt …" : "Neu laden")</button>
-    </div>
+    <div class="grid dash-grid">
+        <Tile Class="span-half">
+            <h2 class="tile-title"><a class="dash-head-link" href="kalender">Termine <span aria-hidden="true">›</span></a></h2>
+            @if (today.Count == 0)
+            {
+                <p class="dash-quiet">@(loaded ? "Heute keine Termine." : "Lädt …")</p>
+            }
+            <ul class="list">
+                @foreach (var e in today)
+                {
+                    <li class="event">
+                        <span class="muted when">@e.When</span>
+                        <span class="event-body">
+                            <strong class="truncate">@e.Title</strong>
+                            <span class="meta"><span class="muted">@e.CalendarName</span> <span class="badge">@e.Badge</span></span>
+                        </span>
+                    </li>
+                }
+            </ul>
+            @if (upcoming.Count > 0)
+            {
+                <div class="dash-sub">Demnächst</div>
+                <ul class="list">
+                    @foreach (var e in upcoming)
+                    {
+                        <li>
+                            <strong class="truncate block">@e.Title</strong>
+                            <span class="muted">@e.When</span>
+                        </li>
+                    }
+                </ul>
+            }
+        </Tile>
 
-    <div class="grid">
-        <Tile Title="Schlagzeilen" Class="span-full">
+        <Tile Class="span-half dash-news">
+            <h2 class="tile-title"><a class="dash-head-link" href="news">Schlagzeilen <span aria-hidden="true">›</span></a></h2>
             @if (headlines.Count == 0)
             {
-                <p class="muted">@(headlinesFailed ? "Schlagzeilen nicht erreichbar." : "Schlagzeilen werden geladen …")</p>
+                <p class="dash-quiet">@(headlinesFailed ? "Schlagzeilen nicht erreichbar." : isBusy ? "Lädt …" : "Keine Schlagzeilen.")</p>
             }
             <ul class="list">
                 @foreach (var story in headlines)
@@ -44,53 +79,17 @@
                     </li>
                 }
             </ul>
-            <a class="btn btn-secondary" href="news">Alle Schlagzeilen</a>
         </Tile>
 
-        <Tile Title="Heute" Class="span-half">
-            @if (today.Count == 0)
-            {
-                <p class="muted">@(loaded ? "Keine Termine heute 🎉" : "Lädt …")</p>
-            }
-            <ul class="list">
-                @foreach (var e in today)
-                {
-                    <li class="event">
-                        <span class="muted when">@e.When</span>
-                        <span class="event-body">
-                            <strong class="truncate">@e.Title</strong>
-                            <span class="meta"><span class="muted">@e.CalendarName</span> <span class="badge">@e.Badge</span></span>
-                        </span>
-                    </li>
-                }
-            </ul>
-        </Tile>
-
-        <Tile Title="Nächste Termine" Class="span-half">
-            @if (upcoming.Count == 0)
-            {
-                <p class="muted">@(loaded ? "Nichts geplant." : "Lädt …")</p>
-            }
-            <ul class="list">
-                @foreach (var e in upcoming)
-                {
-                    <li>
-                        <strong class="truncate">@e.Title</strong>
-                        <div class="muted">@e.When</div>
-                    </li>
-                }
-            </ul>
-        </Tile>
-
-        <Tile Title="Wetter" Class="span-third">
+        <Tile Title="Wetter" Class="span-third dash-pair">
             <a class="tile-link" href="einstellungen#wetter" title="Ort ändern">
                 @if (weatherPlace is null)
                 {
-                    <div class="muted">Wetter ist ausgeblendet. Unter Einstellungen → Wetter wieder einschalten.</div>
+                    <div class="dash-quiet">Ausgeblendet</div>
                 }
                 else
                 {
-                    <div class="big-number">@weatherNow</div>
+                    <div class="dash-value">@weatherNow</div>
                     <div class="muted">@weatherDetails</div>
                     @foreach (var hint in weatherHints)
                     {
@@ -100,10 +99,13 @@
             </a>
         </Tile>
 
-        <Tile Title="Aufgaben" Class="span-third">
+        <Tile Title="Aufgaben" Class="span-third dash-pair">
             <a class="tile-link" href="aufgaben">
-                <div class="big-number">@todoCount</div>
-                <div class="muted">@todoDetails</div>
+                @if (todoTitles.Count > 0)
+                {
+                    <div class="dash-value">@todoCount <span class="dash-unit">fällig</span></div>
+                }
+                <div class="@(todoTitles.Count > 0 ? "muted" : "dash-quiet")">@todoDetails</div>
                 <ul class="todo-mini">
                     @foreach (var title in todoTitles)
                     {
@@ -135,13 +137,20 @@
         {
             <Tile Title="Sport · 7 Tage" Class="span-third">
                 <a class="tile-link" href="sport">
-                    <div class="big-number">@sportSummary</div>
-                    <div class="muted">@sportDetails</div>
+                    @if (sportDetails.Length > 0)
+                    {
+                        <div class="dash-value">@sportSummary</div>
+                        <div class="muted">@sportDetails</div>
+                    }
+                    else
+                    {
+                        <div class="dash-quiet">@(isBusy ? "Lädt …" : "Keine Aktivitäten")</div>
+                    }
                 </a>
             </Tile>
         }
 
-        <Tile Title="Märkte" Class="@(SmallTiles == 3 ? "span-half" : "span-third")">
+        <Tile Title="Märkte" Class="@((SmallTiles == 3 ? "span-half" : "span-third") + " dash-late")">
             <table class="quotes">
                 @foreach (var q in quotes)
                 {
@@ -155,15 +164,18 @@
             <p class="muted small">@marketSource</p>
         </Tile>
 
-        <Tile Title="Letzter Sync" Class="@(SmallTiles switch { 2 => "span-full", 3 => "span-half", _ => "span-third" })">
-            <strong>@syncStatus</strong>
-            <div class="muted">@syncDetails</div>
+        <Tile Title="Letzter Sync" Class="@((SmallTiles switch { 2 => "span-full", 3 => "span-half", _ => "span-third" }) + " dash-late")">
+            <a class="tile-link" href="sync">
+                <div>@syncStatus</div>
+                <div class="muted">@syncDetails</div>
+            </a>
         </Tile>
     </div>
 </div>
 
 @code {
     private string greeting = string.Empty;
+    private string dateLine = string.Empty;
     private List<StoryItem> headlines = [];
     private bool headlinesFailed;
     private List<EventItem> today = [];
@@ -193,7 +205,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        greeting = Greeting.For(TimeZoneInfo.ConvertTime(Clock.UtcNow, Clock.LocalTimeZone));
+        SetGreeting();
         sportUnlocked = await SportAccess.IsUnlockedAsync();
     }
 
@@ -219,11 +231,11 @@
             // Schlagzeilen parallel laden (Netzwerk), Rest der Kacheln wartet nicht darauf.
             var headlinesTask = LoadHeadlinesAsync();
 
-            greeting = Greeting.For(TimeZoneInfo.ConvertTime(Clock.UtcNow, Clock.LocalTimeZone));
+            SetGreeting();
             var todayRange = Digest.TodayRange();
             var events = await Sync.GetEventsAsync(new DateRange(todayRange.StartUtc, todayRange.StartUtc.AddDays(7)));
             today = events.Where(x => x.Event.Schedule.SortKeyUtc < todayRange.EndUtc).Select(x => EventItem.From(x.Calendar, x.Event, includeDate: false)).ToList();
-            upcoming = events.Where(x => x.Event.Schedule.SortKeyUtc >= todayRange.EndUtc).Take(5).Select(x => EventItem.From(x.Calendar, x.Event, includeDate: true)).ToList();
+            upcoming = events.Where(x => x.Event.Schedule.SortKeyUtc >= todayRange.EndUtc).Take(4).Select(x => EventItem.From(x.Calendar, x.Event, includeDate: true)).ToList();
             loaded = true;
             StateHasChanged();
 
@@ -233,7 +245,7 @@
             todoCount = agenda.DueNow.Count.ToString(CultureInfo.InvariantCulture);
             todoDetails = agenda.DueNow.Count == 0
                 ? (agenda.OpenCount == 0 ? "Nichts offen" : $"heute nichts fällig · {agenda.OpenCount} offen")
-                : $"fällig{(agenda.Overdue.Count > 0 ? $", {agenda.Overdue.Count} überfällig" : string.Empty)} · {agenda.OpenCount} offen";
+                : $"{(agenda.Overdue.Count > 0 ? $"{agenda.Overdue.Count} überfällig · " : string.Empty)}{agenda.OpenCount} offen";
             todoTitles = agenda.DueNow.Take(3).Select(t => t.Title).ToList();
             await LoadHabitsAsync();
             StateHasChanged();
@@ -269,6 +281,12 @@
             isBusy = false;
             StateHasChanged();
         }
+    }
+
+    private void SetGreeting()
+    {
+        var local = TimeZoneInfo.ConvertTime(Clock.UtcNow, Clock.LocalTimeZone);
+        (greeting, dateLine) = (Greeting.Salutation(local), Greeting.Date(local));
     }
 
     private async Task LoadHabitsAsync()
@@ -324,11 +342,12 @@
         try
         {
             var stories = await News.GetStoriesAsync();
-            headlines = stories.Take(6).Select(s => StoryItem.From(s, News)).ToList();
+            headlines = stories.Take(5).Select(s => StoryItem.From(s, News)).ToList();
             headlinesFailed = false;
         }
-        catch (HttpRequestException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or Polly.Timeout.TimeoutRejectedException)
         {
+            // Zeitüberschreitung der Nachrichtenquellen darf die Verbindung der Seite nicht abbrechen.
             headlines = [];
             headlinesFailed = true;
         }

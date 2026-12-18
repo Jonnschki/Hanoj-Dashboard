@@ -5,9 +5,9 @@
 <PageTitle>News · Life Dashboard</PageTitle>
 
 <div class="page narrow">
-    <h1 class="page-title">Schlagzeilen</h1>
+    <PageHeader Title="Schlagzeilen" Subtitle="@(isBusy ? "Lädt …" : status)" />
 
-    <div class="filters">
+    <div class="news-filters">
         <select class="input" aria-label="Thema" @bind="categoryIndex" @bind:after="LoadAsync">
             @for (var i = 0; i < Categories.Length; i++)
             {
@@ -21,32 +21,42 @@
             }
         </select>
     </div>
-    <p class="muted small">Sortiert nach Relevanz: je mehr Zeitungen berichten und je aktueller, desto weiter oben. Aktualisiert sich alle 5 Minuten.</p>
-    <p class="muted small">@(isBusy ? "Lädt …" : status)</p>
+
+    @if (!string.IsNullOrEmpty(failedSources))
+    {
+        <p class="muted small">Nicht erreichbar: @failedSources</p>
+    }
 
     @if (stories.Count == 0 && !isBusy)
     {
         <p class="muted">Keine Schlagzeilen geladen.</p>
     }
-    <div class="stack">
-        @foreach (var story in stories)
-        {
-            <a class="tile story-tile" href="@story.Link" target="_blank" rel="noopener noreferrer">
-                <strong>@story.Title</strong>
-                @if (story.HasSummary)
+    else
+    {
+        <Tile>
+            <ul class="list news-list">
+                @foreach (var story in stories)
                 {
-                    <span class="summary">@story.Summary</span>
+                    <li>
+                        <a class="story" href="@story.Link" target="_blank" rel="noopener noreferrer">
+                            <strong>@story.Title</strong>
+                            @if (story.HasSummary)
+                            {
+                                <span class="summary">@story.Summary</span>
+                            }
+                            <span class="meta">
+                                <span class="muted small">@story.Meta</span>
+                                @if (story.HasOtherSources)
+                                {
+                                    <span class="badge">@story.OtherSources</span>
+                                }
+                            </span>
+                        </a>
+                    </li>
                 }
-                <span class="meta">
-                    <span class="muted small">@story.Meta</span>
-                    @if (story.HasOtherSources)
-                    {
-                        <span class="badge">@story.OtherSources</span>
-                    }
-                </span>
-            </a>
-        }
-    </div>
+            </ul>
+        </Tile>
+    }
 </div>
 
 @code {
@@ -71,6 +81,7 @@
     private int regionIndex;
     private List<StoryItem> stories = [];
     private string status = string.Empty;
+    private string failedSources = string.Empty;
     private bool isBusy;
     private Timer? timer;
 
@@ -99,9 +110,9 @@
         {
             var result = await News.GetStoriesAsync(Categories[categoryIndex].Value, Regions[regionIndex].Value);
             stories = result.Take(40).Select(s => StoryItem.From(s, News)).ToList();
-            var failed = News.Last?.FailedSources ?? [];
-            status = $"Stand {DateTime.Now:HH:mm} · {stories.Count} wichtigste Geschichten aus {News.Last?.Items.Count ?? 0} Meldungen"
-                + (failed.Count > 0 ? $" · nicht erreichbar: {string.Join(", ", failed)}" : string.Empty);
+            // Sortiert nach Relevanz: je mehr Zeitungen berichten und je aktueller, desto weiter oben.
+            failedSources = string.Join(", ", News.Last?.FailedSources ?? []);
+            status = $"Stand {DateTime.Now:HH:mm} · nach Relevanz aus {News.Last?.Items.Count ?? 0} Meldungen";
         }
         catch (HttpRequestException)
         {

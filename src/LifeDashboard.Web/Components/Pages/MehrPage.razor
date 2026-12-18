@@ -5,7 +5,7 @@
 <PageTitle>Mehr · Life Dashboard</PageTitle>
 
 <div class="page narrow">
-    <h1 class="page-title">Mehr</h1>
+    <PageHeader Title="Mehr" />
     <Tile>
         <nav class="more-list" aria-label="Weitere Seiten">
             @foreach (var item in Navigation.Visible(sportUnlocked).Where(i => !i.OnPhone))
@@ -21,7 +21,7 @@
     </Tile>
     <form method="post" action="abmelden">
         <AntiforgeryToken />
-        <button type="submit" class="btn btn-secondary">Abmelden</button>
+        <button type="submit" class="link-action danger mehr-logout">Abmelden</button>
     </form>
 </div>
 
