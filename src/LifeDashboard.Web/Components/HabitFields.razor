@@ -1,0 +1,32 @@
+@* Felder für eine Gewohnheit (Name, Emoji, wie oft) – genutzt auf „Neu“ und in den Details. *@
+@using LifeDashboard.Core.Habits
+
+<label class="field">
+    <span class="field-label">Name</span>
+    <input class="input" placeholder="z. B. Lesen" maxlength="@Habit.MaxNameLength" @bind="Model.Name" />
+</label>
+<label class="field">
+    <span class="field-label">Emoji <span class="muted">(optional)</span></span>
+    <input class="input habit-emoji-input" placeholder="z. B. 📚" maxlength="@Habit.MaxEmojiLength" @bind="Model.Emoji" />
+</label>
+<div class="field">
+    <span class="field-label">Wie oft?</span>
+    <div class="segmented" role="group" aria-label="Ziel">
+        <button type="button" class="@(Model.Frequency == HabitFrequency.Daily ? "active" : "")" aria-pressed="@(Model.Frequency == HabitFrequency.Daily ? "true" : "false")" @onclick="() => Model.Frequency = HabitFrequency.Daily">Täglich</button>
+        <button type="button" class="@(Model.Frequency == HabitFrequency.Weekly ? "active" : "")" aria-pressed="@(Model.Frequency == HabitFrequency.Weekly ? "true" : "false")" @onclick="() => Model.Frequency = HabitFrequency.Weekly">Pro Woche</button>
+    </div>
+    @if (Model.Frequency == HabitFrequency.Weekly)
+    {
+        <div class="segmented habit-times" role="group" aria-label="Wie oft pro Woche">
+            @for (var i = 1; i <= 7; i++)
+            {
+                var times = i;
+                <button type="button" class="@(Model.TimesPerWeek == times ? "active" : "")" aria-pressed="@(Model.TimesPerWeek == times ? "true" : "false")" aria-label="@($"{times}-mal pro Woche")" @onclick="() => Model.TimesPerWeek = times">@(times)×</button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public HabitFormModel Model { get; set; } = new();
+}

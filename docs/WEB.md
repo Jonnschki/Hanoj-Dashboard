@@ -426,11 +426,13 @@ Einfache To-do-Liste je Konto unter `/aufgaben` (Seitenleiste „Aufgaben“, am
 
 ## Gewohnheiten
 Habit-Tracker je Konto unter `/gewohnheiten` (Seitenleiste, am Handy unter „Mehr“ und über die Dashboard-Kachel).
-- Gewohnheit mit Name, optional Emoji und Ziel **täglich** oder **X-mal pro Woche** (1–7). Bearbeiten (⋯): Name,
-  Emoji, Ziel, nach oben/unten verschieben, archivieren. Archivierte behalten ihren Verlauf, lassen sich
-  wiederherstellen oder endgültig löschen (mit Rückfrage).
-- **Abhaken** mit einem Tipp auf den runden Knopf (nochmal tippen nimmt es zurück); „Gestern nachtragen“, falls
-  vergessen. Weiter zurück geht bewusst nicht.
+- Übersicht: je Gewohnheit eine ruhige Zeile (Abhaken für heute, Name, Ziel · Serie); ein Tipp auf die Zeile öffnet
+  die Details `/gewohnheiten/{id}`. Neu anlegen über „+“ auf der Unterseite `/gewohnheiten/neu`.
+- Gewohnheit mit Name, optional Emoji und Ziel **täglich** oder **X-mal pro Woche** (1–7). In den Details: Bearbeiten
+  (Name, Emoji, Ziel, nach oben/unten verschieben) und Archivieren (mit Rückfrage). Archivierte stehen eingeklappt
+  unter der Liste, behalten ihren Verlauf und lassen sich wiederherstellen oder endgültig löschen (mit Rückfrage).
+- **Abhaken** mit einem Tipp auf den runden Knopf (nochmal tippen nimmt es zurück); „Gestern nachtragen“ (bzw.
+  rückgängig) in den Details, falls vergessen. Weiter zurück geht bewusst nicht.
 - Je Gewohnheit: **Serie** (täglich: Tage in Folge; X/Woche: Wochen in Folge mit erreichtem Ziel; ein heute bzw.
   diese Woche noch offenes Ziel bricht die Serie nicht), Fortschritt der Woche (z. B. 3/4) und eine Punktreihe
   (7 Tage bzw. 4 Wochen). Wochen beginnen am Montag, „heute“ gilt in der Zeitzone des Servers (`TZ`).

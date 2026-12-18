@@ -1,0 +1,55 @@
+@page "/gewohnheiten/neu"
+@using LifeDashboard.Core.Habits
+@using LifeDashboard.Infrastructure.Persistence
+@inject SqliteHabitStore Store
+@inject IClock Clock
+@inject NavigationManager Navigation
+
+@* Unterseite: neue Gewohnheit anlegen, danach zurück zur Übersicht. *@
+
+<PageTitle>Neue Gewohnheit · Life Dashboard</PageTitle>
+
+<div class="page narrow">
+    <PageHeader Title="Neue Gewohnheit" Back="gewohnheiten" BackLabel="Gewohnheiten" />
+
+    <Tile>
+        <form class="form-stack" @onsubmit="AddAsync">
+            <HabitFields Model="draft" />
+            @if (!string.IsNullOrEmpty(message))
+            {
+                <p class="notice notice-error" role="status">@message</p>
+            }
+            <div class="form-actions">
+                <button class="btn btn-primary" type="submit" disabled="@isBusy">Hinzufügen</button>
+            </div>
+        </form>
+    </Tile>
+</div>
+
+@code {
+    private HabitFormModel draft = new();
+    private string? message;
+    private bool isBusy;
+
+    private async Task AddAsync()
+    {
+        isBusy = true;
+        try
+        {
+            var habits = await Store.GetHabitsAsync();
+            var created = Habit.Create(draft.Name, draft.Emoji, draft.Frequency, draft.TimesPerWeek, HabitTracker.NextSortOrder(habits), Clock.UtcNow);
+            if (created.IsFailure)
+            {
+                message = created.Error.Message;
+                return;
+            }
+
+            await Store.SaveAsync(created.Value);
+            Navigation.NavigateTo("gewohnheiten");
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+}
