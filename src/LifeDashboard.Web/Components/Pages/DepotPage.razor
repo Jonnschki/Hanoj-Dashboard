@@ -39,9 +39,9 @@
                 <span class="small @Css(report.Unrealized)">@Signed(report.Unrealized) (@Percent(report.UnrealizedPercent))</span>
             </div>
             <div class="fin-stat">
-                <span class="muted small">Realisiert</span>
-                <strong class="@Css(report.Realized)">@Signed(report.Realized)</strong>
-                <span class="muted small">aus Verkäufen</span>
+                <span class="muted small">Rendite p. a.</span>
+                <strong class="@Css(Annual)">@Percent(Annual)</strong>
+                <span class="muted small">inkl. Erträge</span>
             </div>
             <div class="fin-stat">
                 <span class="muted small">Erträge</span>
@@ -180,6 +180,36 @@
                 break;
 
             default:
+                <Tile Title="Seit Beginn">
+                    <dl class="depot-sums">
+                        <dt>Gesamtergebnis</dt><dd class="@Css(perf!.TotalReturn)">@Signed(perf.TotalReturn) (@Percent(perf.TotalReturnPercent))</dd>
+                        <dt>Rendite pro Jahr</dt><dd class="@Css(Annual)">@Percent(Annual)</dd>
+                        <dt>Aktuell angelegt (Einstand)</dt><dd>@Money(perf.NetInvested)</dd>
+                        <dt>Dividenden + Zinsen, 12 Monate</dt><dd>@Money(perf.TrailingIncome)</dd>
+                        <dt>Dividendenrendite auf Einstand</dt><dd>@Percent(perf.YieldOnCostPercent)</dd>
+                    </dl>
+                    <p class="muted small">Ergebnis nach Gebühren und Steuern: Wert + Verkäufe + Erträge − Käufe. Die Rendite pro Jahr
+                        berücksichtigt, wann Geld angelegt wurde (Sparpläne), und ist bei kurzer Laufzeit wenig aussagekräftig.</p>
+                </Tile>
+
+                @if (perf!.History.Count > 1)
+                {
+                    <Tile Title="Angelegt je Monat">
+                        <ul class="list alloc-list">
+                            @foreach (var m in perf.History.TakeLast(12))
+                            {
+                                <li class="alloc-row">
+                                    <span class="alloc-label">@MonthShort(m.Year, m.Month)</span>
+                                    <span class="alloc-bar @(m.NetInvested < 0 ? "out" : null)"><span style="width: @Width(Math.Abs(m.NetInvested), MaxInvested)"></span></span>
+                                    <span class="alloc-value">@Signed(m.NetInvested)</span>
+                                </li>
+                            }
+                        </ul>
+                        <p class="muted small">Käufe minus Verkäufe. Insgesamt angelegt: @Money(perf.History[^1].CumulativeInvested), Erträge gesamt @Money(perf.History[^1].CumulativeIncome).</p>
+                    </Tile>
+                }
+
+                <p class="section-label">Buchungen</p>
                 <Tile>
                     <ul class="list">
                         @foreach (var t in Recent)
@@ -215,10 +245,11 @@
 </div>
 
 @code {
-    private static readonly (string Key, string Label)[] Sections = [("positionen", "Positionen"), ("ertraege", "Erträge"), ("verteilung", "Verteilung"), ("buchungen", "Buchungen")];
+    private static readonly (string Key, string Label)[] Sections = [("positionen", "Positionen"), ("ertraege", "Erträge"), ("verteilung", "Verteilung"), ("verlauf", "Verlauf")];
 
     private BrokerOverview? overview;
     private BrokerReport? report;
+    private BrokerPerformance? perf;
     private IReadOnlyList<BrokerTransaction> all = [];
     private string section = "positionen";
     private int shown = 50;
@@ -229,6 +260,10 @@
     private string Subtitle => report?.From is { } from && report.To is { } to
         ? $"Trade Republic · {BrokerDisplay.Date(from, Clock.LocalTimeZone)} bis {BrokerDisplay.Date(to, Clock.LocalTimeZone)}"
         : "Trade Republic";
+
+    private decimal? Annual => perf?.AnnualReturnPercent is { } a ? (decimal)a : null;
+
+    private decimal MaxInvested => perf!.History.TakeLast(12).Select(m => Math.Abs(m.NetInvested)).DefaultIfEmpty(0).Max();
 
     private decimal MaxMonth => report!.ByMonth.Select(m => m.Total).DefaultIfEmpty(0).Max();
 
@@ -245,6 +280,7 @@
 
         overview = await BrokerReports.LoadAsync(Store, Markets, Clock);
         report = overview.Report;
+        perf = overview.Performance;
         all = [.. overview.Transactions.Reverse()];
     }
 

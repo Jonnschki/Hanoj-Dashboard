@@ -5,7 +5,7 @@ using LifeDashboard.Infrastructure.Persistence;
 namespace LifeDashboard.Web.Services;
 
 /// <summary>Auswertung des Broker-Depots samt Kurs-Hinweis für die Anzeige.</summary>
-public sealed record BrokerOverview(BrokerReport Report, IReadOnlyList<BrokerTransaction> Transactions, string? QuoteNote);
+public sealed record BrokerOverview(BrokerReport Report, BrokerPerformance Performance, IReadOnlyList<BrokerTransaction> Transactions, string? QuoteNote);
 
 /// <summary>
 /// Lädt Buchungen und eigene Angaben und holt für Wertpapiere mit hinterlegtem Ticker aktuelle Kurse.
@@ -46,6 +46,7 @@ public static class BrokerReports
             }
         }
 
-        return new BrokerOverview(BrokerReport.Build(transactions, settings, prices, clock.UtcNow, clock.LocalTimeZone), transactions, note);
+        var report = BrokerReport.Build(transactions, settings, prices, clock.UtcNow, clock.LocalTimeZone);
+        return new BrokerOverview(report, BrokerPerformance.Build(report, transactions, clock.UtcNow, clock.LocalTimeZone), transactions, note);
     }
 }

@@ -27,10 +27,13 @@ public sealed class DepotPageTests(DashboardFactory factory) : IClassFixture<Das
         var client = await factory.SignedInClientAsync();
 
         var depot = await client.GetStringAsync("/finanzen/depot");
-        depot.Should().Contain("Apple Inc.").And.Contain("Vanguard FTSE All-World").And.Contain("Verteilung");
+        depot.Should().Contain("Apple Inc.").And.Contain("Vanguard FTSE All-World").And.Contain("Verteilung").And.Contain("Rendite p. a.");
 
         var distribution = await client.GetStringAsync("/finanzen/depot?ansicht=verteilung");
         distribution.Should().Contain("USA").And.Contain("ETF").And.Contain("Länder");
+
+        var history = await client.GetStringAsync("/finanzen/depot?ansicht=verlauf");
+        history.Should().Contain("Seit Beginn").And.Contain("Angelegt je Monat").And.Contain("Dividendenrendite");
 
         var detail = await client.GetStringAsync("/finanzen/depot/wertpapier/US0378331005");
         detail.Should().Contain("Ø Kaufkurs").And.Contain("Angaben anpassen");

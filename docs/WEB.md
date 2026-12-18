@@ -495,6 +495,9 @@ Datenbank des Kontos (Tabellen `Holding` und `BankTransaction`, Migration 4) und
   Prämien (Saveback, Bonus), Steuern, Gebühren, Erträge je Monat/Jahr, Verteilung nach Land, Währung, Anlageart und
   Position. ETFs zählen bewusst als „ETF“ (keine Durchschau), Krypto als „Krypto“; bei Aktien kommt das Land aus der
   ISIN und die Währung aus Fremdwährungs-Dividenden bzw. dem Land.
+- **Verlauf**: Gesamtergebnis seit Beginn (Wert + Verkäufe + Erträge − Käufe, nach Gebühren und Steuern), Rendite pro
+  Jahr als interner Zinsfuß (XIRR, berücksichtigt den Zeitpunkt jeder Zahlung, z. B. Sparpläne), Dividendenrendite auf
+  den Einstand (letzte 12 Monate), netto angelegt je Monat, darunter alle Buchungen.
 - **Bewertung**: mit dem letzten Orderkurs aus dem Export; wer pro Wertpapier einen Ticker an einem Euro-Handelsplatz
   hinterlegt (z. B. `VWCE.DE`), bekommt den aktuellen Kurs. Art, Land und Währung lassen sich je Wertpapier überschreiben.
 - Das Format ist nicht offiziell dokumentiert; der Parser sucht die Spalten über ihre Namen (`datetime`, `category`,
