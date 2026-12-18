@@ -1,0 +1,38 @@
+@*
+    Ruhiger Seitenkopf: Titel, optional eine kurze Unterzeile und rechts höchstens ein, zwei runde Symbol-Knöpfe
+    (z. B. „+“). Unterseiten bekommen mit Back einen Zurück-Link („‹ Aufgaben“) statt eines großen Titels darüber.
+    Aussehen: .page-head in wwwroot/app.css.
+*@
+<header class="page-head">
+    @if (!string.IsNullOrEmpty(Back))
+    {
+        <a class="back-link" href="@Back"><span aria-hidden="true">‹</span> @BackLabel</a>
+    }
+    <div class="page-head-row">
+        <div class="page-head-text">
+            <h1 class="page-title @(Back is null ? "" : "page-title-sub")">@Title</h1>
+            @if (!string.IsNullOrEmpty(Subtitle))
+            {
+                <p class="page-sub">@Subtitle</p>
+            }
+        </div>
+        @if (Actions is not null)
+        {
+            <div class="page-actions">@Actions</div>
+        }
+    </div>
+</header>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+
+    [Parameter] public string? Subtitle { get; set; }
+
+    /// <summary>Ziel des Zurück-Links (nur auf Unterseiten).</summary>
+    [Parameter] public string? Back { get; set; }
+
+    [Parameter] public string BackLabel { get; set; } = "Zurück";
+
+    /// <summary>Knöpfe rechts neben dem Titel (am besten .round-btn).</summary>
+    [Parameter] public RenderFragment? Actions { get; set; }
+}
