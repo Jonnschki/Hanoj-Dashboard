@@ -112,6 +112,7 @@ public sealed class UserDirectory(IServiceProvider root, AccountStore accounts, 
         services.AddHttpClient<WebPushSender>(client => client.Timeout = TimeSpan.FromSeconds(20));
         services.AddTransient<INotificationService, WebPushNotificationService>();
         services.AddSingleton<SyncCoordinator>();
+        services.AddSingleton<TodoCalendarService>();
         services.AddSingleton<NewsCoordinator>();
         services.AddSingleton<DigestService>();
         services.AddSingleton<WeeklyReviewService>();

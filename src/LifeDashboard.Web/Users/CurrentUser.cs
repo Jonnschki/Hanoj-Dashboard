@@ -84,6 +84,7 @@ public sealed class CurrentUser(IHttpContextAccessor http, AuthenticationStatePr
     public static void AddForwardedUserServices(IServiceCollection services)
     {
         Forward<SyncCoordinator>(services);
+        Forward<TodoCalendarService>(services);
         Forward<NewsCoordinator>(services);
         Forward<DigestService>(services);
         Forward<WeeklyReviewService>(services);

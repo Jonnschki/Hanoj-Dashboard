@@ -74,4 +74,25 @@ public sealed class TodoStoreTests
         loaded.Should().Be(new TodoItem("alt", "Alt", new DateOnly(2026, 12, 9), null, Now));
         loaded!.Repeat.Should().Be(TodoRepeat.None);
     }
+
+    [Fact]
+    public async Task Stores_list_priority_notes_and_the_calendar_block()
+    {
+        await using var temp = new TempDatabase();
+        await using var db = temp.Open();
+        var store = new SqliteTodoStore(db);
+        var todo = TodoItem.Create("Steuer", new DateOnly(2026, 12, 9), null, Now).Value
+            .WithDetails("Finanzen", TodoPriority.High, "Belege im Ordner").Value
+            .PlannedAs(new TodoPlan("cal-1", "event-1", Now.AddDays(1), 45), TimeZoneInfo.Utc);
+
+        await store.SaveAsync(todo);
+        (await store.FindAsync(todo.Id)).Should().Be(todo);
+
+        var plain = TodoItem.Create("Keller", null, null, Now).Value;
+        await store.SaveAsync(plain);
+        var loaded = await store.FindAsync(plain.Id);
+        loaded!.Priority.Should().Be(TodoPriority.Normal);
+        loaded.Plan.Should().BeNull();
+        loaded.ListName.Should().BeNull();
+    }
 }
