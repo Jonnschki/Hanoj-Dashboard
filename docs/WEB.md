@@ -398,6 +398,32 @@ Einfache To-do-Liste je Konto unter `/aufgaben` (Seitenleiste „Aufgaben“, am
   (`TodoRecurrence` für die Termine). Spalten `Repeat` (Text, bestehende Aufgaben `None`) und `RepeatAnchor`
   (Bezugsdatum der Serie) kamen mit Migration 5.
 
+### Aufgaben verwalten und im Kalender einplanen
+- **Listen und Wichtigkeit:** Jede Aufgabe kann einer Liste angehören („Arbeit“, „Einkauf“) und wichtig, normal oder
+  unwichtig sein. Wichtige stehen je Tag oben (⭐, farbiger Rand), unwichtige unten. Beim Bearbeiten kommen Liste,
+  Wichtigkeit und **Notizen** dazu.
+- **Schnelleingabe:** Im Titelfeld legt `#Arbeit` die Liste fest (nur das erste `#Wort`), ein alleinstehendes `!` macht
+  die Aufgabe wichtig: „Steuer abgeben #Finanzen !“. Ist ein Listen-Filter aktiv, landen neue Aufgaben in dieser Liste.
+- **Filter:** Suche (Titel, Notizen, Liste), „⭐ Wichtig“, je Liste mit Anzahl offener Aufgaben, „Ohne Liste“.
+- **Im Kalender einplanen (Zeitblock):** Beim Bearbeiten „Zeit einplanen …“: Dauer wählen (15 Min. bis 2 Std.),
+  einen der vorgeschlagenen freien Zeitpunkte antippen oder Datum/Uhrzeit selbst setzen, Kalender wählen, „Einplanen“.
+  - Es entsteht ein normaler Termin im gewählten **eigenen** Kalender (über `OwnEventWriter` und das Schreib-Tor,
+    also nie in geteilten Kalendern) mit dem Titel der Aufgabe und dem Hinweis „Aufgabe aus dem Life Dashboard“.
+    Der Sync spiegelt ihn wie jeden anderen Termin.
+  - Freie Zeiten: heute bis übermorgen zwischen 8 und 20 Uhr, auf 15 Minuten gerundet, höchstens zwei je Tag; „Frei“
+    markierte und ganztägige Termine blockieren nicht (`TodoScheduling.FreeSlots`).
+  - Der Tag des Termins wird zur Fälligkeit. „Verschieben“ ändert denselben Termin (anderer Kalender: neuer Termin,
+    der alte wird gelöscht), „Austragen“ löscht den Termin.
+  - **Abhaken vor dem Termin** löscht den Termin (die Zeit ist wieder frei); danach bleibt er stehen.
+    **Löschen** einer Aufgabe mit bevorstehendem Termin fragt nach und löscht den Termin mit.
+  - Bei Serien gilt der Block nur für diesen Termin; der nächste ist wieder ungeplant.
+  - Wird der Termin direkt in Google/Outlook verschoben, zeigt die Aufgabe weiter die ursprüngliche Zeit.
+- **Kalender-Seite:** Fällige Aufgaben ohne Termin stehen unter dem jeweiligen Tag (überfällige bei heute), mit
+  Abhaken und „Einplanen“ (öffnet `/aufgaben?plan=…`). Eingeplante Termine tragen das Abzeichen „Aufgabe“.
+- Ablage: Spalten `ListName`, `Priority` (Text, Standard `Normal`), `Notes`, `PlanCalendarId`, `PlanEventId`,
+  `PlanStartUtcTicks`, `PlanMinutes` (Migration 7). Logik in `Core/Todos` (`TodoFilter`, `TodoQuickAdd`,
+  `TodoScheduling`), Orchestrierung in `Web/Services/TodoCalendarService`.
+
 ## Gewohnheiten
 Habit-Tracker je Konto unter `/gewohnheiten` (Seitenleiste, am Handy unter „Mehr“ und über die Dashboard-Kachel).
 - Gewohnheit mit Name, optional Emoji und Ziel **täglich** oder **X-mal pro Woche** (1–7). Bearbeiten (⋯): Name,
