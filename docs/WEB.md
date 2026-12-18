@@ -399,14 +399,19 @@ Einfache To-do-Liste je Konto unter `/aufgaben` (Seitenleiste „Aufgaben“, am
   (Bezugsdatum der Serie) kamen mit Migration 5.
 
 ### Aufgaben verwalten und im Kalender einplanen
+- **Aufbau (ruhig, mit Unterseiten):** Die Liste `/aufgaben` zeigt je Aufgabe nur Abhaken und eine Zeile mit Infos;
+  oben eine einzeilige Schnelleingabe (Heute/Morgen/Ohne Datum erscheinen erst beim Tippen), Filter-Chips (wischbar)
+  und die Suche hinter der Lupe. Erledigte sind eingeklappt. Antippen öffnet `/aufgaben/{Id}` (Bearbeiten,
+  Wiederholung, Wichtigkeit, Liste, Notizen, Erledigt, Auf morgen, Überspringen, Löschen mit Rückfrage);
+  Einplanen und Verschieben liegt auf `/aufgaben/{Id}/einplanen` (Dauer, freie Zeiten als Auswahl, „Andere Zeit …“).
 - **Listen und Wichtigkeit:** Jede Aufgabe kann einer Liste angehören („Arbeit“, „Einkauf“) und wichtig, normal oder
   unwichtig sein. Wichtige stehen je Tag oben (⭐, farbiger Rand), unwichtige unten. Beim Bearbeiten kommen Liste,
   Wichtigkeit und **Notizen** dazu.
 - **Schnelleingabe:** Im Titelfeld legt `#Arbeit` die Liste fest (nur das erste `#Wort`), ein alleinstehendes `!` macht
   die Aufgabe wichtig: „Steuer abgeben #Finanzen !“. Ist ein Listen-Filter aktiv, landen neue Aufgaben in dieser Liste.
 - **Filter:** Suche (Titel, Notizen, Liste), „⭐ Wichtig“, je Liste mit Anzahl offener Aufgaben, „Ohne Liste“.
-- **Im Kalender einplanen (Zeitblock):** Beim Bearbeiten „Zeit einplanen …“: Dauer wählen (15 Min. bis 2 Std.),
-  einen der vorgeschlagenen freien Zeitpunkte antippen oder Datum/Uhrzeit selbst setzen, Kalender wählen, „Einplanen“.
+- **Im Kalender einplanen (Zeitblock):** In der Aufgabe „Zeit einplanen“: Dauer wählen (15 Min. bis 2 Std.),
+  einen der vorgeschlagenen freien Zeitpunkte wählen oder „Andere Zeit …“, Kalender wählen, „Einplanen“.
   - Es entsteht ein normaler Termin im gewählten **eigenen** Kalender (über `OwnEventWriter` und das Schreib-Tor,
     also nie in geteilten Kalendern) mit dem Titel der Aufgabe und dem Hinweis „Aufgabe aus dem Life Dashboard“.
     Der Sync spiegelt ihn wie jeden anderen Termin.
