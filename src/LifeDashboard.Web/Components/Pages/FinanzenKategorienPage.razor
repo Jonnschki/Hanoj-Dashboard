@@ -1,0 +1,127 @@
+@page "/finanzen/kategorien"
+@using LifeDashboard.Core.Finance
+@using LifeDashboard.Infrastructure.Persistence
+@using static LifeDashboard.Web.Display.FinanceDisplay
+@inject SqliteFinanceStore Store
+@inject SyncCoordinator Sync
+
+<PageTitle>Kategorien &amp; Limits · Life Dashboard</PageTitle>
+
+@* Unterseite von Finanzen: eigene Stichwort-Regeln und Monatslimits je Kategorie. *@
+<div class="page narrow">
+    <PageHeader Title="@("Kategorien & Limits")" Back="finanzen" BackLabel="Finanzen" />
+
+    <div class="section-label">Regeln</div>
+    <Tile>
+        <form class="fin-form" @onsubmit="AddRuleAsync">
+            <input class="input" placeholder="Text enthält, z. B. billa" maxlength="40" @bind="ruleKeyword" aria-label="Stichwort" />
+            @CategorySelect(ruleCategory, v => ruleCategory = v, "Kategorie für das Stichwort")
+            <button class="btn btn-secondary" type="submit">Regel merken</button>
+        </form>
+        @if (rules.Count > 0)
+        {
+            <div class="chips">
+                @foreach (var r in rules)
+                {
+                    <button type="button" class="chip" title="Regel entfernen" @onclick="() => RemoveRuleAsync(r)">„@r.Keyword“ → @r.Category ✕</button>
+                }
+            </div>
+        }
+        <p class="muted small">Gehen den eingebauten Stichwörtern vor und gelten sofort für alle Buchungen.</p>
+    </Tile>
+
+    <div class="section-label">Monatslimits</div>
+    <Tile>
+        <form class="fin-form" @onsubmit="SetLimitAsync">
+            @CategorySelect(limitCategory, v => limitCategory = v, "Kategorie für das Limit")
+            <input class="input" type="number" inputmode="decimal" step="10" min="0" placeholder="€ pro Monat" @bind="limitAmount" aria-label="Monatslimit in Euro" />
+            <button class="btn btn-secondary" type="submit">Limit setzen</button>
+        </form>
+        @if (limits.Count > 0)
+        {
+            <div class="chips">
+                @foreach (var l in limits)
+                {
+                    <button type="button" class="chip" title="Limit entfernen" @onclick="() => RemoveLimitAsync(l)">@l.Category: @Money(l.MonthlyLimit) ✕</button>
+                }
+            </div>
+        }
+    </Tile>
+
+    @if (!string.IsNullOrEmpty(settingsMessage))
+    {
+        <p class="notice notice-error" role="status">@settingsMessage</p>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<CategoryRule> rules = [];
+    private IReadOnlyList<BudgetLimit> limits = [];
+    private string ruleKeyword = string.Empty;
+    private string ruleCategory = Categories.All[0];
+    private string limitCategory = Categories.All[0];
+    private decimal? limitAmount;
+    private string? settingsMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var settings = await Sync.GetUserSettingsAsync();
+        (rules, limits) = (settings.BudgetRules, settings.BudgetLimits);
+    }
+
+    private async Task AddRuleAsync()
+    {
+        var keyword = ruleKeyword.Trim();
+        if (keyword.Length < 2 || !Categories.All.Contains(ruleCategory))
+        {
+            settingsMessage = "Bitte ein Stichwort mit mindestens 2 Zeichen angeben.";
+            return;
+        }
+
+        var rule = new CategoryRule(keyword.ToLowerInvariant(), ruleCategory);
+        var settings = await Sync.GetUserSettingsAsync();
+        var updated = settings.BudgetRules.Where(r => !string.Equals(r.Keyword, rule.Keyword, StringComparison.OrdinalIgnoreCase)).Append(rule).Take(200).ToList();
+        await Sync.SaveUserSettingsAsync(settings with { BudgetRules = updated });
+        rules = updated;
+        await Store.ApplyRuleAsync(rule);
+        (ruleKeyword, settingsMessage) = (string.Empty, null);
+    }
+
+    private async Task RemoveRuleAsync(CategoryRule rule)
+    {
+        var settings = await Sync.GetUserSettingsAsync();
+        rules = settings.BudgetRules.Where(r => r != rule).ToList();
+        await Sync.SaveUserSettingsAsync(settings with { BudgetRules = rules });
+    }
+
+    private async Task SetLimitAsync()
+    {
+        if (limitAmount is not (> 0 and < 1_000_000) || !Categories.All.Contains(limitCategory))
+        {
+            settingsMessage = "Bitte einen Betrag größer als 0 angeben.";
+            return;
+        }
+
+        var settings = await Sync.GetUserSettingsAsync();
+        limits = settings.BudgetLimits.Where(l => l.Category != limitCategory).Append(new BudgetLimit(limitCategory, Math.Round(limitAmount.Value, 2))).ToList();
+        await Sync.SaveUserSettingsAsync(settings with { BudgetLimits = limits });
+        (limitAmount, settingsMessage) = (null, null);
+    }
+
+    private async Task RemoveLimitAsync(BudgetLimit limit)
+    {
+        var settings = await Sync.GetUserSettingsAsync();
+        limits = settings.BudgetLimits.Where(l => l.Category != limit.Category).ToList();
+        await Sync.SaveUserSettingsAsync(settings with { BudgetLimits = limits });
+    }
+
+    private RenderFragment CategorySelect(string value, Action<string> set, string label) => __builder =>
+    {
+        <select class="input" aria-label="@label" value="@value" @onchange="e => set(e.Value?.ToString() ?? value)">
+            @foreach (var name in Categories.All)
+            {
+                <option value="@name">@name</option>
+            }
+        </select>
+    };
+}

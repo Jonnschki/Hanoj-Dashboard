@@ -1,0 +1,194 @@
+@page "/finanzen/import"
+@using System.Text
+@using LifeDashboard.Core.Finance
+@using LifeDashboard.Infrastructure.Persistence
+@inject SqliteFinanceStore Store
+@inject SyncCoordinator Sync
+
+<PageTitle>CSV-Import · Life Dashboard</PageTitle>
+
+@* Unterseite von Finanzen: Umsätze aus dem CSV-Export der Bank übernehmen. Keine Verbindung zur Bank. *@
+<div class="page narrow">
+    <PageHeader Title="CSV-Import" Subtitle="Umsätze aus dem Online-Banking (George, Raiffeisen, N26 …)" Back="finanzen" BackLabel="Finanzen" />
+
+    <Tile>
+        <div class="form-stack">
+            <InputFile class="input" accept=".csv,text/csv" OnChange="ReadFileAsync" aria-label="CSV-Datei" />
+            <p class="muted small">Doppelte Buchungen werden erkannt, ein erneuter Import schadet nicht.</p>
+
+            @if (preview is not null && mapping is not null)
+            {
+                <div class="table-scroll">
+                    <table class="fin-table">
+                        <thead><tr>@foreach (var h in preview.Header) { <th>@h</th> }</tr></thead>
+                        <tbody>
+                            @foreach (var row in preview.Rows)
+                            {
+                                <tr>@foreach (var cell in row) { <td>@cell</td> }</tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="fin-form">
+                    <label class="fin-label">Datum @ColumnSelect(mapping.DateColumn, v => mapping = mapping with { DateColumn = v }, false)</label>
+                    <label class="fin-label">Betrag @ColumnSelect(mapping.AmountColumn, v => mapping = mapping with { AmountColumn = v }, false)</label>
+                    <label class="fin-label">Text @ColumnSelect(TextColumn(0), v => SetTextColumn(0, v), false)</label>
+                    <label class="fin-label">Text 2 @ColumnSelect(TextColumn(1), v => SetTextColumn(1, v), true)</label>
+                </div>
+                <div class="form-actions">
+                    <button class="btn btn-primary" disabled="@busy" @onclick="ImportAsync">Importieren</button>
+                </div>
+            }
+
+            @if (!string.IsNullOrEmpty(importMessage))
+            {
+                <p class="notice @(importError ? "notice-error" : "")" role="status">@importMessage</p>
+                @if (!importError)
+                {
+                    <a class="link-action" href="finanzen">Zum Budget ›</a>
+                }
+            }
+        </div>
+    </Tile>
+
+    @if (months.Count > 0)
+    {
+        <div class="fin-danger">
+            @if (confirmClear)
+            {
+                <p class="muted">Alle Bankbuchungen löschen? Depot, Regeln und Limits bleiben.</p>
+                <div class="form-actions">
+                    <button class="btn btn-secondary" @onclick="ClearAsync">Ja, löschen</button>
+                    <button class="link-action" @onclick="() => confirmClear = false">Abbrechen</button>
+                </div>
+            }
+            else
+            {
+                <button class="link-action danger" @onclick="() => confirmClear = true">Alle Buchungen löschen</button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private bool busy;
+    private IReadOnlyList<(int Year, int Month)> months = [];
+    private IReadOnlyList<CategoryRule> rules = [];
+    private string? csvContent;
+    private CsvPreview? preview;
+    private CsvMapping? mapping;
+    private string? importMessage;
+    private bool importError;
+    private bool confirmClear;
+
+    protected override async Task OnInitializedAsync()
+    {
+        rules = (await Sync.GetUserSettingsAsync()).BudgetRules;
+        months = await Store.GetMonthsAsync();
+    }
+
+    private async Task ReadFileAsync(InputFileChangeEventArgs e)
+    {
+        (preview, mapping, importMessage, importError) = (null, null, null, false);
+        if (e.File.Size > BankCsv.MaxBytes)
+        {
+            (importMessage, importError) = ("Die Datei ist größer als 2 MB. Bitte einen kürzeren Zeitraum exportieren.", true);
+            return;
+        }
+
+        using var buffer = new MemoryStream();
+        await using (var stream = e.File.OpenReadStream(BankCsv.MaxBytes))
+        {
+            await stream.CopyToAsync(buffer);
+        }
+
+        csvContent = Decode(buffer.ToArray());
+        var result = BankCsv.Preview(csvContent);
+        if (result.IsFailure)
+        {
+            (importMessage, importError) = (result.Error.Message, true);
+            return;
+        }
+
+        preview = result.Value;
+        var saved = (await Sync.GetUserSettingsAsync()).BankCsvMapping;
+        var columns = preview.Header.Count;
+        mapping = saved is not null && saved.Delimiter == preview.Guess.Delimiter && saved.DateColumn < columns && saved.AmountColumn < columns && saved.TextColumns.All(i => i < columns)
+            ? saved
+            : preview.Guess;
+    }
+
+    private async Task ImportAsync()
+    {
+        if (csvContent is null || mapping is null)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var parsed = BankCsv.Parse(csvContent, mapping, rules);
+            if (parsed.Transactions.Count == 0)
+            {
+                (importMessage, importError) = ($"Keine Buchung erkannt ({parsed.Skipped} Zeilen passten nicht). Bitte Spalten für Datum und Betrag prüfen.", true);
+                return;
+            }
+
+            var added = await Store.ImportAsync(parsed.Transactions);
+            var settings = await Sync.GetUserSettingsAsync();
+            await Sync.SaveUserSettingsAsync(settings with { BankCsvMapping = mapping });
+            var known = parsed.Transactions.Count - added;
+            (importMessage, importError) = ($"{added} neue Buchungen übernommen{(known > 0 ? $", {known} schon vorhanden" : string.Empty)}{(parsed.Skipped > 0 ? $", {parsed.Skipped} Zeilen übersprungen" : string.Empty)}.", false);
+            (preview, csvContent) = (null, null);
+            months = await Store.GetMonthsAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ClearAsync()
+    {
+        var removed = await Store.ClearTransactionsAsync();
+        (confirmClear, importMessage, importError) = (false, $"{removed} Buchungen gelöscht.", false);
+        months = [];
+    }
+
+    private int TextColumn(int index) => mapping is not null && index < mapping.TextColumns.Count ? mapping.TextColumns[index] : -1;
+
+    private void SetTextColumn(int index, int value)
+    {
+        var first = index == 0 ? value : TextColumn(0);
+        var second = index == 1 ? value : TextColumn(1);
+        mapping = mapping! with { TextColumns = new[] { first, second }.Where(i => i >= 0).Distinct().ToList() };
+    }
+
+    /// <summary>UTF-8, sonst Windows-1252/Latin-1 (viele Banken exportieren noch so).</summary>
+    private static string Decode(byte[] bytes)
+    {
+        try
+        {
+            return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes);
+        }
+        catch (DecoderFallbackException)
+        {
+            return Encoding.Latin1.GetString(bytes);
+        }
+    }
+
+    private RenderFragment ColumnSelect(int value, Action<int> set, bool optional) => __builder =>
+    {
+        <select class="input" value="@value" @onchange="e => set(int.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, out var i) ? i : -1)">
+            @if (optional)
+            {
+                <option value="-1">–</option>
+            }
+            @for (var i = 0; i < preview!.Header.Count; i++)
+            {
+                <option value="@i">@(string.IsNullOrWhiteSpace(preview.Header[i]) ? $"Spalte {i + 1}" : preview.Header[i])</option>
+            }
+        </select>
+    };
+}
