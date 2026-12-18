@@ -689,13 +689,7 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 .habit-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .habit-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .habit-name { font-weight: 600; }
-.habit-extra { padding-left: 62px; }
-.habit-form { display: flex; flex-direction: column; gap: 10px; }
-.habit-edit { padding: 12px; border-radius: var(--radius-md); background: var(--fill); animation: appear var(--medium) var(--ease) both; }
 .habit-emoji-input { max-width: 180px; }
-.habit-times .chip { min-width: 40px; }
-.habit-archive summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
-.habit-archived { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 
 /* Runder Abhak-Knopf: 50 px (Dashboard 44 px), abgehakt grün mit kleinem Federn und Ring */
 .habit-toggle {
@@ -906,6 +900,30 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 /* --- Trenner --- */
 
 /* === Seite: Gewohnheiten (Anfang) === */
+/* Übersicht: eine ruhige Zeile je Gewohnheit (Abhak-Knopf + Zeile zu den Details) */
+.habit-list > li.habit { flex-direction: row; align-items: center; gap: 12px; }
+.habit-list .habit-toggle { width: 44px; height: 44px; font-size: 19px; }
+.habit-list .row-link { flex: 1; min-width: 0; }
+.habit-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.habit-empty p { margin: 0; }
+.habit-archive > summary { list-style: none; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); padding: 4px; }
+.habit-archive > summary::-webkit-details-marker { display: none; }
+.habit-archive > summary::after { content: "›"; display: inline-block; margin-left: 6px; transition: transform var(--fast) var(--ease); }
+.habit-archive[open] > summary::after { transform: rotate(90deg); }
+.habit-archive > .tile { margin-top: 8px; }
+
+/* Details: heute/gestern, Serie und Woche, Punktreihe über die ganze Breite */
+.habit-detail-today { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.habit-inline-link { padding: 0; font-size: 13px; }
+.habit-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.habit-stat { display: flex; flex-direction: column; gap: 2px; }
+.habit-stat-value { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.habit-stats + .habit-dots { justify-content: space-between; margin-top: 16px; }
+.habit-actions { display: flex; flex-wrap: wrap; gap: 4px 24px; padding: 0 4px; }
+.habit-order { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; }
+.habit-order .link-action:disabled { opacity: 0.4; cursor: default; }
+.habit-confirm p { margin: 0 0 12px; }
+.habit-times { margin-top: 8px; }
 /* === Seite: Gewohnheiten (Ende) === */
 
 /* --- Trenner --- */

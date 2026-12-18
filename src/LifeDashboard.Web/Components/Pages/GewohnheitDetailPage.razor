@@ -1,0 +1,293 @@
+@page "/gewohnheiten/{Id}"
+@using LifeDashboard.Core.Habits
+@using LifeDashboard.Infrastructure.Persistence
+@inject SqliteHabitStore Store
+@inject IClock Clock
+@inject NavigationManager Navigation
+
+@* Unterseite einer Gewohnheit: Verlauf und Serie, gestern nachtragen, bearbeiten, archivieren bzw. löschen. *@
+
+<PageTitle>@(habit is null ? "Gewohnheit" : habit.Name) · Life Dashboard</PageTitle>
+
+<div class="page narrow">
+    @if (!loaded)
+    {
+        <PageHeader Title="Gewohnheit" Back="gewohnheiten" BackLabel="Gewohnheiten" />
+        <p class="muted">Lädt …</p>
+    }
+    else if (habit is null || status is null)
+    {
+        <PageHeader Title="Gewohnheit" Back="gewohnheiten" BackLabel="Gewohnheiten" />
+        <p class="muted">Diese Gewohnheit wurde nicht gefunden.</p>
+    }
+    else
+    {
+        <PageHeader Title="@HabitDisplay.Name(habit)" Subtitle="@(habit.IsArchived ? $"{habit.TargetText} · archiviert" : habit.TargetText)" Back="gewohnheiten" BackLabel="Gewohnheiten" />
+
+        @if (!habit.IsArchived)
+        {
+            <Tile>
+                <div class="habit-detail-today">
+                    <HabitToggle Done="status.DoneToday" Emoji="@habit.Emoji" Class="@(justToggled ? "just" : null)" Label="@($"{habit.Name}: heute {(status.DoneToday ? "nicht erledigt" : "erledigt")}")" OnToggle="() => ToggleAsync(today, !status.DoneToday)" />
+                    <div class="row-main">
+                        <strong>@(status.DoneToday ? "Heute erledigt" : "Heute noch offen")</strong>
+                        <span class="row-sub">
+                            @if (status.DoneYesterday)
+                            {
+                                <span>Gestern erledigt ✓</span>
+                                <button type="button" class="link-action habit-inline-link" @onclick="() => ToggleAsync(today.AddDays(-1), false)">Rückgängig</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="link-action habit-inline-link" @onclick="() => ToggleAsync(today.AddDays(-1), true)">Gestern nachtragen</button>
+                            }
+                        </span>
+                    </div>
+                </div>
+            </Tile>
+        }
+
+        <Tile>
+            <div class="habit-stats">
+                <div class="habit-stat">
+                    <span class="habit-stat-value">@(status.Streak > 0 ? $"🔥 {status.StreakText}" : "–")</span>
+                    <span class="row-sub">Serie</span>
+                </div>
+                <div class="habit-stat">
+                    <span class="habit-stat-value">@status.ThisWeek.Count/@status.ThisWeek.Goal@(status.ThisWeek.GoalMet ? " ✓" : "")</span>
+                    <span class="row-sub">Diese Woche</span>
+                </div>
+            </div>
+            @Dots(status)
+        </Tile>
+
+        @if (!string.IsNullOrEmpty(message))
+        {
+            <p class="notice notice-error" role="status">@message</p>
+        }
+
+        @if (editing)
+        {
+            <Tile Title="Bearbeiten">
+                <form class="form-stack" @onsubmit="SaveEditAsync">
+                    <HabitFields Model="edit" />
+                    <div class="form-actions">
+                        <button class="btn btn-primary" type="submit">Speichern</button>
+                        <button class="btn btn-secondary" type="button" @onclick="() => editing = false">Abbrechen</button>
+                    </div>
+                    @if (activeCount > 1)
+                    {
+                        <div class="habit-order">
+                            <span class="row-sub">Reihenfolge</span>
+                            <button type="button" class="link-action" disabled="@(position == 0)" @onclick="() => MoveAsync(-1)">↑ Nach oben</button>
+                            <button type="button" class="link-action" disabled="@(position == activeCount - 1)" @onclick="() => MoveAsync(1)">↓ Nach unten</button>
+                        </div>
+                    }
+                </form>
+            </Tile>
+        }
+        else if (confirming)
+        {
+            <Tile>
+                <div class="habit-confirm" role="alertdialog" aria-label="Bestätigen">
+                    @if (habit.IsArchived)
+                    {
+                        <p>Endgültig löschen? Die Gewohnheit wird samt Verlauf entfernt, das lässt sich nicht rückgängig machen.</p>
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-danger" @onclick="DeleteAsync">Endgültig löschen</button>
+                            <button type="button" class="link-action" @onclick="() => confirming = false">Abbrechen</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <p>Archivieren? Die Gewohnheit verschwindet aus der Liste, ihr Verlauf bleibt erhalten und sie lässt sich wiederherstellen.</p>
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-danger" @onclick="() => ArchiveAsync(true)">Archivieren</button>
+                            <button type="button" class="link-action" @onclick="() => confirming = false">Abbrechen</button>
+                        </div>
+                    }
+                </div>
+            </Tile>
+        }
+        else
+        {
+            <div class="habit-actions">
+                @if (habit.IsArchived)
+                {
+                    <button type="button" class="link-action" @onclick="() => ArchiveAsync(false)">Wiederherstellen</button>
+                    <button type="button" class="link-action danger" @onclick="() => confirming = true">Löschen …</button>
+                }
+                else
+                {
+                    <button type="button" class="link-action" @onclick="StartEdit">Bearbeiten</button>
+                    <button type="button" class="link-action danger" @onclick="() => confirming = true">Archivieren …</button>
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public string Id { get; set; } = string.Empty;
+
+    private IReadOnlyList<Habit> habits = [];
+    private List<DateOnly> dates = [];
+    private Habit? habit;
+    private HabitStatus? status;
+    private HabitFormModel edit = new();
+    private bool loaded;
+    private bool editing;
+    private bool confirming;
+    private bool justToggled;
+    private string? message;
+    private DateOnly today;
+    private int position;
+    private int activeCount;
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        today = HabitTracker.Today(Clock.UtcNow, Clock.LocalTimeZone);
+        habits = await Store.GetHabitsAsync();
+        habit = habits.FirstOrDefault(h => h.Id == Id);
+        dates = habit is null ? [] : [.. (await Store.GetChecksAsync(DateOnly.MinValue)).Where(c => c.HabitId == habit.Id).Select(c => c.Date)];
+        Evaluate();
+        loaded = true;
+    }
+
+    private void Evaluate()
+    {
+        status = habit is null ? null : HabitTracker.Evaluate(habit, dates, today);
+        var active = HabitTracker.Evaluate(habits, [], today);
+        activeCount = active.Count;
+        position = Math.Max(0, active.ToList().FindIndex(s => s.Habit.Id == Id));
+    }
+
+    private RenderFragment Dots(HabitStatus s) => __builder =>
+    {
+        if (s.Habit.Frequency == HabitFrequency.Daily)
+        {
+            <div class="habit-dots" aria-label="Letzte 7 Tage">
+                @foreach (var day in s.LastDays)
+                {
+                    <span class="habit-day @(day.Done ? "on" : "") @(day.Date == today ? "today" : "")" title="@($"{HabitDisplay.DayLabel(day.Date)}: {(day.Done ? "erledigt" : "offen")}")">
+                        <span class="habit-dot"></span>
+                        <span class="habit-day-label">@HabitDisplay.DayLetter(day.Date)</span>
+                    </span>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="habit-dots" aria-label="Letzte 4 Wochen">
+                @foreach (var week in s.LastWeeks)
+                {
+                    <span class="habit-day @(week.GoalMet ? "on" : week.Count > 0 ? "part" : "") @(week.WeekStart == HabitTracker.WeekStart(today) ? "today" : "")" title="@($"Woche ab {HabitDisplay.DayLabel(week.WeekStart)}: {week.Count}/{week.Goal}")">
+                        <span class="habit-dot"></span>
+                        <span class="habit-day-label">@week.Count/@week.Goal</span>
+                    </span>
+                }
+            </div>
+        }
+    };
+
+    private async Task ToggleAsync(DateOnly date, bool done)
+    {
+        if (habit is null)
+        {
+            return;
+        }
+
+        if (HabitTracker.CanToggle(date, today) is { IsFailure: true } invalid)
+        {
+            message = invalid.Error.Message;
+            return;
+        }
+
+        // Sofort anzeigen (Animation), dann speichern.
+        justToggled = date == today;
+        dates.Remove(date);
+        if (done)
+        {
+            dates.Add(date);
+        }
+
+        Evaluate();
+        await Store.SetCheckedAsync(habit.Id, date, done);
+    }
+
+    private void StartEdit()
+    {
+        if (habit is null)
+        {
+            return;
+        }
+
+        edit = HabitFormModel.From(habit);
+        message = null;
+        editing = true;
+    }
+
+    private async Task SaveEditAsync()
+    {
+        if (habit is null)
+        {
+            return;
+        }
+
+        var edited = habit.Edit(edit.Name, edit.Emoji, edit.Frequency, edit.TimesPerWeek);
+        if (edited.IsFailure)
+        {
+            message = edited.Error.Message;
+            return;
+        }
+
+        await Store.SaveAsync(edited.Value);
+        message = null;
+        editing = false;
+        await LoadAsync();
+    }
+
+    private async Task MoveAsync(int delta)
+    {
+        foreach (var changed in HabitTracker.Move(habits.Where(h => !h.IsArchived), Id, delta))
+        {
+            await Store.SaveAsync(changed);
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task ArchiveAsync(bool archive)
+    {
+        if (habit is null)
+        {
+            return;
+        }
+
+        var changed = archive
+            ? habit with { ArchivedUtc = Clock.UtcNow }
+            : habit with { ArchivedUtc = null, SortOrder = HabitTracker.NextSortOrder(habits.Where(h => !h.IsArchived)) };
+        await Store.SaveAsync(changed);
+        confirming = false;
+        if (archive)
+        {
+            Navigation.NavigateTo("gewohnheiten");
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (habit is null)
+        {
+            return;
+        }
+
+        await Store.DeleteAsync(habit.Id);
+        Navigation.NavigateTo("gewohnheiten");
+    }
+}
