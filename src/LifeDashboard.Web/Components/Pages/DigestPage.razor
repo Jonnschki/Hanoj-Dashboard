@@ -5,21 +5,15 @@
 <PageTitle>Digest · Life Dashboard</PageTitle>
 
 <div class="page narrow">
-    <h1 class="page-title">Daily Digest</h1>
+    <PageHeader Title="Daily Digest" Subtitle="@(isBusy && string.IsNullOrEmpty(headline) ? "Wird erstellt …" : headline)">
+        <Actions>
+            <button class="round-btn dash-refresh @(isBusy ? "busy" : "")" title="Neu erstellen" aria-label="Digest neu erstellen" @onclick="BuildAsync" disabled="@isBusy" aria-busy="@(isBusy ? "true" : "false")">
+                <span class="icon" aria-hidden="true" style="--icon: url('icons/sync.svg')"></span>
+            </button>
+        </Actions>
+    </PageHeader>
 
-    <div class="actions">
-        <button class="btn btn-primary" @onclick="BuildAsync" disabled="@isBusy" aria-busy="@(isBusy ? "true" : "false")">@(isBusy ? "Wird erstellt …" : "Digest erstellen")</button>
-    </div>
-
-    @if (!string.IsNullOrEmpty(headline))
-    {
-        <Tile>
-            <strong>@headline</strong>
-            <div class="muted small">@status</div>
-        </Tile>
-    }
-
-    <Tile Title="Die wichtigsten Schlagzeilen">
+    <Tile Title="Schlagzeilen">
         <ul class="list">
             @foreach (var story in headlines)
             {
@@ -105,10 +99,15 @@
                 </tr>
             }
         </table>
+        <p class="muted small">@status</p>
     </Tile>
 
-    <p class="muted small">Schlagzeilen nach deiner Auswahl. Uhrzeiten, Quellen und Themen: <a href="einstellungen">Einstellungen → Digest</a>.</p>
-    <p class="muted small"><a href="rueckblick">Wochenrückblick ansehen →</a></p>
+    <Tile>
+        <nav class="more-list" aria-label="Weiter">
+            <a class="more-link" href="rueckblick">Wochenrückblick<span class="more-chevron">›</span></a>
+            <a class="more-link" href="einstellungen">Uhrzeiten, Quellen und Themen<span class="more-chevron">›</span></a>
+        </nav>
+    </Tile>
 </div>
 
 @code {
@@ -134,6 +133,11 @@
 
     private async Task BuildAsync()
     {
+        if (isBusy)
+        {
+            return;
+        }
+
         isBusy = true;
         StateHasChanged();
         try
@@ -143,7 +147,7 @@
             quotes = content.Digest.Quotes.Select(QuoteItem.From).ToList();
             headlines = content.Headlines.Select(s => StoryItem.From(s, News)).ToList();
             headline = content.NotificationText;
-            status = $"Märkte: {content.MarketSource}";
+            status = $"Quelle: {content.MarketSource}";
             sportLine = content.SportLine;
             weatherLine = content.WeatherLine;
             weatherHints = content.WeatherHints;
