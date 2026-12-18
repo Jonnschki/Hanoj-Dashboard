@@ -10,6 +10,7 @@
 @inject LifeDashboard.Infrastructure.Persistence.SqliteTodoStore Todos
 @inject LifeDashboard.Infrastructure.Persistence.SqliteHabitStore Habits
 @inject LifeDashboard.Core.Weather.IWeatherProvider Weather
+@inject LifeDashboard.Infrastructure.Persistence.SqliteBrokerStore Broker
 
 <PageTitle>Dashboard · Life Dashboard</PageTitle>
 
@@ -165,6 +166,21 @@
                 }
             </table>
             <p class="muted small">@marketSource</p>
+            @if (depot is { From: not null } d)
+            {
+                <a class="row-link dash-depot" href="finanzen/depot">
+                    <span class="row-main">
+                        <span>Depot @FinanceDisplay.Money(d.Value)</span>
+                        <span class="row-sub">
+                            <span class="@FinanceDisplay.Css(d.Unrealized)">@FinanceDisplay.Signed(d.Unrealized) (@FinanceDisplay.Percent(d.UnrealizedPercent))</span>
+                            @if (depotNext is { } next)
+                            {
+                                <span>@next</span>
+                            }
+                        </span>
+                    </span>
+                </a>
+            }
         </Tile>
 
         <Tile Title="Letzter Sync" Class="@((SmallTiles switch { 2 => "span-full", 3 => "span-half", _ => "span-third" }) + " dash-late")">
@@ -196,6 +212,8 @@
     private string sportSummary = "–";
     private string sportDetails = string.Empty;
     private string marketSource = string.Empty;
+    private LifeDashboard.Core.Finance.Broker.BrokerReport? depot;
+    private string? depotNext;
     private string syncStatus = "Noch kein Sync";
     private string syncDetails = string.Empty;
     private bool isBusy;
@@ -269,6 +287,10 @@
             }
 
             marketSource = result.IsSuccess ? $"Quelle: {Markets.Name}" : $"Kurse nicht verfügbar: {result.Error.Message}";
+
+            var broker = await BrokerReports.LoadAsync(Broker, Markets, Clock);
+            depot = broker.Report;
+            depotNext = broker.Forecast.Months[0].Amount > 0 ? $"diesen Monat ≈ {FinanceDisplay.Money(broker.Forecast.Months[0].Amount)} Ausschüttung" : null;
 
             var last = (await Sync.GetRecentRunsAsync(1)).FirstOrDefault();
             if (last is not null)

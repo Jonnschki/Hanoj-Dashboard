@@ -119,6 +119,28 @@
                 break;
 
             case "ertraege":
+                @if (forecast!.Total > 0)
+                {
+                    <Tile Title="@($"Erwartet · nächste 12 Monate · {Money(forecast.Total)}")">
+                        <ul class="list alloc-list">
+                            @foreach (var m in forecast.Months)
+                            {
+                                <li class="alloc-row">
+                                    <span class="alloc-label">@MonthShort(m.Year, m.Month)</span>
+                                    <span class="alloc-bar"><span style="width: @Width(m.Amount, MaxForecast)"></span></span>
+                                    <span class="alloc-value">@(m.Amount > 0 ? Money(m.Amount) : "–")</span>
+                                    @if (m.Payments.Count > 0)
+                                    {
+                                        <span class="alloc-note">@string.Join(" · ", m.Payments.Select(p => p.Name))</span>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                        <p class="muted small">Brutto, vor Steuern. Annahme: Jedes Wertpapier zahlt wie in den letzten 12 Monaten, je Stück gleich viel,
+                            mit deiner heutigen Stückzahl. Ausschüttende ETFs zählen mit, thesaurierende zahlen nichts aus.</p>
+                    </Tile>
+                }
+
                 <Tile Title="Summe">
                     <dl class="depot-sums">
                         <dt>Dividenden</dt><dd>@Money(report.Dividends)</dd>
@@ -250,6 +272,7 @@
     private BrokerOverview? overview;
     private BrokerReport? report;
     private BrokerPerformance? perf;
+    private DividendForecast? forecast;
     private IReadOnlyList<BrokerTransaction> all = [];
     private string section = "positionen";
     private int shown = 50;
@@ -264,6 +287,8 @@
     private decimal? Annual => perf?.AnnualReturnPercent is { } a ? (decimal)a : null;
 
     private decimal MaxInvested => perf!.History.TakeLast(12).Select(m => Math.Abs(m.NetInvested)).DefaultIfEmpty(0).Max();
+
+    private decimal MaxForecast => forecast!.Months.Select(m => m.Amount).DefaultIfEmpty(0).Max();
 
     private decimal MaxMonth => report!.ByMonth.Select(m => m.Total).DefaultIfEmpty(0).Max();
 
@@ -281,6 +306,7 @@
         overview = await BrokerReports.LoadAsync(Store, Markets, Clock);
         report = overview.Report;
         perf = overview.Performance;
+        forecast = overview.Forecast;
         all = [.. overview.Transactions.Reverse()];
     }
 

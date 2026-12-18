@@ -498,6 +498,9 @@ Datenbank des Kontos (Tabellen `Holding` und `BankTransaction`, Migration 4) und
 - **Verlauf**: Gesamtergebnis seit Beginn (Wert + Verkäufe + Erträge − Käufe, nach Gebühren und Steuern), Rendite pro
   Jahr als interner Zinsfuß (XIRR, berücksichtigt den Zeitpunkt jeder Zahlung, z. B. Sparpläne), Dividendenrendite auf
   den Einstand (letzte 12 Monate), netto angelegt je Monat, darunter alle Buchungen.
+- **Dividendenkalender** (Reiter „Erträge“): erwartete Ausschüttungen der nächsten 12 Monate je Monat und Wertpapier.
+  Annahme: jede Zahlung der letzten 12 abgeschlossenen Monate wiederholt sich ein Jahr später, je Stück gleich hoch, mit
+  der heutigen Stückzahl (Logik: `DividendForecast`). Auf dem Dashboard zeigt die Märkte-Kachel eine Depot-Zeile.
 - **Bewertung**: mit dem letzten Orderkurs aus dem Export; wer pro Wertpapier einen Ticker an einem Euro-Handelsplatz
   hinterlegt (z. B. `VWCE.DE`), bekommt den aktuellen Kurs. Art, Land und Währung lassen sich je Wertpapier überschreiben.
 - Das Format ist nicht offiziell dokumentiert; der Parser sucht die Spalten über ihre Namen (`datetime`, `category`,

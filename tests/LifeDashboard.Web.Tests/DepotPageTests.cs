@@ -23,7 +23,8 @@ public sealed class DepotPageTests(DashboardFactory factory) : IClassFixture<Das
         var store = services.GetRequiredService<SqliteBrokerStore>();
         var clock = services.GetRequiredService<IClock>();
         await store.ClearAsync();
-        await store.ImportAsync("export.csv", TradeRepublicCsv.Parse(Export).Value.Transactions, clock.UtcNow);
+        var dividend = new BrokerTransaction("id:test-dividend", clock.UtcNow.AddMonths(-6), BrokerKind.Dividend, "CASH", "DIVIDEND", "US0378331005", "Apple Inc.", 2, null, 0.50m, 0, 0, "EUR");
+        await store.ImportAsync("export.csv", [.. TradeRepublicCsv.Parse(Export).Value.Transactions, dividend], clock.UtcNow);
         var client = await factory.SignedInClientAsync();
 
         var depot = await client.GetStringAsync("/finanzen/depot");
@@ -31,6 +32,9 @@ public sealed class DepotPageTests(DashboardFactory factory) : IClassFixture<Das
 
         var distribution = await client.GetStringAsync("/finanzen/depot?ansicht=verteilung");
         distribution.Should().Contain("USA").And.Contain("ETF").And.Contain("Länder");
+
+        var income = await client.GetStringAsync("/finanzen/depot?ansicht=ertraege");
+        income.Should().Contain("Erwartet").And.Contain("0,50");
 
         var history = await client.GetStringAsync("/finanzen/depot?ansicht=verlauf");
         history.Should().Contain("Seit Beginn").And.Contain("Angelegt je Monat").And.Contain("Dividendenrendite");

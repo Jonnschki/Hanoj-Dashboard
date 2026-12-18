@@ -1022,6 +1022,8 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 .alloc-value { min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; }
 .fin-stat strong.up { color: var(--positive); }
 .alloc-bar.out > span { background: var(--warning); }
+.dash-depot { margin-top: 10px; padding-top: 10px; border-top: 0.5px solid var(--separator); }
+.alloc-note { grid-column: 1 / -1; margin-top: -6px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .depot-check { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 600px) {
     .depot-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
