@@ -3,6 +3,7 @@
 @using LifeDashboard.Infrastructure.Persistence
 @using static LifeDashboard.Web.Display.FinanceDisplay
 @inject SqliteFinanceStore Store
+@inject SqliteBrokerStore Broker
 @inject SyncCoordinator Sync
 @inject IMarketDataProvider Markets
 @inject IClock Clock
@@ -16,6 +17,26 @@
             <a class="round-btn" href="finanzen/position" title="Position hinzufügen" aria-label="Position hinzufügen">+</a>
         </Actions>
     </PageHeader>
+
+    <Tile>
+        <a class="row-link" href="finanzen/depot">
+            <span class="row-main">
+                <strong>Trade Republic</strong>
+                @if (broker?.From is not null)
+                {
+                    <span class="row-sub">
+                        <span>@Money(broker.Value)</span>
+                        <span class="@Css(broker.Unrealized)">@Signed(broker.Unrealized)</span>
+                        <span>Erträge @Money(broker.Income)</span>
+                    </span>
+                }
+                else
+                {
+                    <span class="row-sub">Transaktionsexport hochladen und auswerten</span>
+                }
+            </span>
+        </a>
+    </Tile>
 
     <Tile Title="Depot">
         @if (totals.Count > 0)
@@ -159,6 +180,8 @@
         ? "Eigene Regeln"
         : $"{rules.Count} {(rules.Count == 1 ? "Regel" : "Regeln")} · {limits.Count} {(limits.Count == 1 ? "Limit" : "Limits")}";
 
+    private LifeDashboard.Core.Finance.Broker.BrokerReport? broker;
+
     protected override async Task OnInitializedAsync()
     {
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Clock.UtcNow, Clock.LocalTimeZone).Date);
@@ -173,6 +196,7 @@
 
         await LoadBudgetAsync();
         loaded = true;
+        broker = (await BrokerReports.LoadAsync(Broker, Markets, Clock)).Report;
         await LoadPortfolioAsync();
     }
 

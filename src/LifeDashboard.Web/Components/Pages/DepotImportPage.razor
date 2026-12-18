@@ -1,0 +1,197 @@
+@page "/finanzen/depot/import"
+@using System.Text
+@using LifeDashboard.Core.Finance.Broker
+@using LifeDashboard.Infrastructure.Persistence
+@using static LifeDashboard.Web.Display.FinanceDisplay
+@inject SqliteBrokerStore Store
+@inject IClock Clock
+
+<PageTitle>Export hochladen · Life Dashboard</PageTitle>
+
+@* Unterseite vom Depot: Transaktionsexport von Trade Republic übernehmen. Der Abgleich (neu / schon erfasst) läuft über
+   die Transaktions-ID bzw. einen Fingerabdruck je Zeile, ein überlappender Export erfasst also nichts doppelt. *@
+<div class="page narrow">
+    <PageHeader Title="Export hochladen" Subtitle="Transaktionsexport aus Trade Republic (CSV)" Back="finanzen/depot" BackLabel="Depot" />
+
+    <Tile>
+        <div class="form-stack">
+            <InputFile class="input" accept=".csv,text/csv" OnChange="ReadFileAsync" aria-label="Transaktionsexport (CSV)" />
+            <p class="muted small">In der App oder im Web: Profil → Kontoauszüge → Transaktionsexport → „Alle Transaktionen“.
+                Einfach immer den ganzen Export hochladen – schon Erfasstes wird erkannt und übersprungen.</p>
+
+            @if (check is not null)
+            {
+                <div class="fin-stats depot-check">
+                    <div class="fin-stat"><span class="muted small">Neu</span><strong>@check.New.Count</strong></div>
+                    <div class="fin-stat"><span class="muted small">Schon erfasst</span><strong>@check.AlreadyKnown.Count</strong></div>
+                </div>
+                @if (check.Range is { } range)
+                {
+                    <p class="muted small">Datei: @BrokerDisplay.Date(range.From, Clock.LocalTimeZone) bis @BrokerDisplay.Date(range.To, Clock.LocalTimeZone)</p>
+                }
+
+                @if (check.New.Count > 0)
+                {
+                    <ul class="list depot-kinds">
+                        @foreach (var g in check.New.GroupBy(t => t.Kind).OrderByDescending(g => g.Count()))
+                        {
+                            <li class="fin-row">
+                                <span class="fin-main">@BrokerDisplay.Kind(g.Key)</span>
+                                <span class="fin-num"><span>@g.Count() × · @Signed(g.Sum(t => t.CashEffect))</span></span>
+                            </li>
+                        }
+                    </ul>
+                    <div class="form-actions">
+                        <button class="btn btn-primary" disabled="@busy" @onclick="ImportAsync">@check.New.Count Buchungen übernehmen</button>
+                    </div>
+                }
+                else
+                {
+                    <p class="notice" role="status">Nichts Neues – alle Buchungen dieser Datei sind schon erfasst.</p>
+                }
+
+                @if (warnings.Count > 0)
+                {
+                    <details class="fin-details">
+                        <summary>@warnings.Count Hinweise</summary>
+                        <ul class="muted small depot-warnings">
+                            @foreach (var w in warnings.Take(50))
+                            {
+                                <li>@w</li>
+                            }
+                        </ul>
+                    </details>
+                }
+            }
+
+            @if (!string.IsNullOrEmpty(message))
+            {
+                <p class="notice @(error ? "notice-error" : "")" role="status">@message</p>
+                @if (!error)
+                {
+                    <a class="link-action" href="finanzen/depot">Zur Auswertung ›</a>
+                }
+            }
+        </div>
+    </Tile>
+
+    @if (imports.Count > 0)
+    {
+        <p class="section-label">Bisherige Uploads</p>
+        <Tile>
+            <ul class="list">
+                @foreach (var i in imports.Take(10))
+                {
+                    <li class="fin-row">
+                        <span class="fin-main">
+                            <strong>@BrokerDisplay.Date(i.ImportedUtc, Clock.LocalTimeZone)</strong>
+                            <span class="muted small">@i.FileName@(i.FromUtc is { } f && i.ToUtc is { } t ? $" · {BrokerDisplay.Date(f, Clock.LocalTimeZone)} – {BrokerDisplay.Date(t, Clock.LocalTimeZone)}" : string.Empty)</span>
+                        </span>
+                        <span class="fin-num"><span class="small">+@i.Added neu · @i.Skipped bekannt</span></span>
+                    </li>
+                }
+            </ul>
+        </Tile>
+
+        <div class="fin-danger">
+            @if (confirmClear)
+            {
+                <div class="confirm-box">
+                    <p>Alle Depot-Buchungen und die Upload-Historie löschen? Eigene Angaben zu Wertpapieren bleiben.</p>
+                    <div class="form-actions">
+                        <button class="btn btn-secondary" @onclick="ClearAsync">Ja, löschen</button>
+                        <button class="link-action" @onclick="() => confirmClear = false">Abbrechen</button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <button class="link-action danger" @onclick="() => confirmClear = true">Alle Depot-Buchungen löschen</button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private BrokerImportCheck? check;
+    private IReadOnlyList<string> warnings = [];
+    private IReadOnlyList<BrokerTransaction> fileRows = [];
+    private IReadOnlyList<BrokerImportRecord> imports = [];
+    private string fileName = string.Empty;
+    private string? message;
+    private bool error;
+    private bool busy;
+    private bool confirmClear;
+
+    protected override async Task OnInitializedAsync() => imports = await Store.GetImportsAsync();
+
+    private async Task ReadFileAsync(InputFileChangeEventArgs e)
+    {
+        (check, warnings, message, error) = (null, [], null, false);
+        if (e.File.Size > TradeRepublicCsv.MaxBytes)
+        {
+            (message, error) = ("Die Datei ist größer als 20 MB.", true);
+            return;
+        }
+
+        using var buffer = new MemoryStream();
+        await using (var stream = e.File.OpenReadStream(TradeRepublicCsv.MaxBytes))
+        {
+            await stream.CopyToAsync(buffer);
+        }
+
+        var parsed = TradeRepublicCsv.Parse(Decode(buffer.ToArray()));
+        if (parsed.IsFailure)
+        {
+            (message, error) = (parsed.Error.Message, true);
+            return;
+        }
+
+        fileName = e.File.Name.Length > 80 ? e.File.Name[..80] : e.File.Name;
+        warnings = parsed.Value.Warnings;
+        fileRows = parsed.Value.Transactions;
+        check = BrokerImportCheck.Compare(parsed.Value.Transactions, await Store.GetKeysAsync());
+    }
+
+    private async Task ImportAsync()
+    {
+        if (check is null)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var added = await Store.ImportAsync(fileName, fileRows, Clock.UtcNow);
+            message = $"{added} neue Buchungen übernommen, {fileRows.Count - added} waren schon erfasst.";
+            check = null;
+            warnings = [];
+            imports = await Store.GetImportsAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ClearAsync()
+    {
+        var removed = await Store.ClearAsync();
+        (confirmClear, check, message, error) = (false, null, $"{removed} Buchungen gelöscht.", false);
+        imports = await Store.GetImportsAsync();
+    }
+
+    /// <summary>Der Export ist UTF-8; falls jemand ihn in Excel neu gespeichert hat, ersatzweise Windows-1252/Latin-1.</summary>
+    private static string Decode(byte[] bytes)
+    {
+        try
+        {
+            return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes);
+        }
+        catch (DecoderFallbackException)
+        {
+            return Encoding.Latin1.GetString(bytes);
+        }
+    }
+}

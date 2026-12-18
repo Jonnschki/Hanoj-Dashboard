@@ -100,6 +100,7 @@ public sealed class CurrentUser(IHttpContextAccessor http, AuthenticationStatePr
         Forward<SqliteTodoStore>(services);
         Forward<SqliteHabitStore>(services);
         Forward<SqliteFinanceStore>(services);
+        Forward<SqliteBrokerStore>(services);
         Forward<LifeDashboard.Core.Weather.IWeatherProvider>(services);
     }
 

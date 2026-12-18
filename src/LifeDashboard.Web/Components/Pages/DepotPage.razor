@@ -1,0 +1,275 @@
+@page "/finanzen/depot"
+@using System.Globalization
+@using LifeDashboard.Core.Finance.Broker
+@using LifeDashboard.Infrastructure.Persistence
+@using static LifeDashboard.Web.Display.FinanceDisplay
+@inject SqliteBrokerStore Store
+@inject IMarketDataProvider Markets
+@inject IClock Clock
+
+<PageTitle>Depot · Life Dashboard</PageTitle>
+
+@* Auswertung des Trade-Republic-Depots aus den hochgeladenen Transaktionsexporten. Rechnen tut Core (BrokerReport). *@
+<div class="page narrow">
+    <PageHeader Title="Depot" Subtitle="@Subtitle" Back="finanzen" BackLabel="Finanzen">
+        <Actions>
+            <a class="round-btn" href="finanzen/depot/import" title="Transaktionsexport hochladen" aria-label="Transaktionsexport hochladen">
+                <img class="nav-icon" src="icons/plus.svg" alt="" />
+            </a>
+        </Actions>
+    </PageHeader>
+
+    @if (overview is null)
+    {
+        <p class="muted">Lädt …</p>
+    }
+    else if (report!.From is null)
+    {
+        <div class="empty-state">
+            <p>Noch keine Buchungen. Lade den Transaktionsexport aus Trade Republic hoch (Profil → Kontoauszüge → Transaktionsexport).</p>
+            <a class="btn btn-primary" href="finanzen/depot/import">Export hochladen</a>
+        </div>
+    }
+    else
+    {
+        <div class="fin-stats depot-stats">
+            <div class="fin-stat">
+                <span class="muted small">Depotwert</span>
+                <strong>@Money(report.Value)</strong>
+                <span class="small @Css(report.Unrealized)">@Signed(report.Unrealized) (@Percent(report.UnrealizedPercent))</span>
+            </div>
+            <div class="fin-stat">
+                <span class="muted small">Realisiert</span>
+                <strong class="@Css(report.Realized)">@Signed(report.Realized)</strong>
+                <span class="muted small">aus Verkäufen</span>
+            </div>
+            <div class="fin-stat">
+                <span class="muted small">Erträge</span>
+                <strong>@Money(report.Income)</strong>
+                <span class="muted small">Dividenden, Zinsen, Prämien</span>
+            </div>
+        </div>
+
+        <div class="segmented" role="tablist">
+            @foreach (var (key, label) in Sections)
+            {
+                <button role="tab" aria-selected="@(section == key)" class="@(section == key ? "active" : null)" @onclick="() => section = key">@label</button>
+            }
+        </div>
+
+        @switch (section)
+        {
+            case "positionen":
+                <Tile>
+                    @if (report.Open.Count == 0)
+                    {
+                        <p class="muted">Keine offenen Positionen.</p>
+                    }
+                    <ul class="list">
+                        @foreach (var p in report.Open)
+                        {
+                            <li>
+                                <a class="row-link" href="@PositionHref(p)">
+                                    <span class="row-main">
+                                        <strong>@p.Profile.Name</strong>
+                                        <span class="row-sub">
+                                            <span>@Number(p.Shares) Stk.</span>
+                                            <span>@InstrumentClassifier.KindLabel(p.Profile.Kind)</span>
+                                            <span>@Share(p.Value)</span>
+                                        </span>
+                                    </span>
+                                    <span class="fin-num">
+                                        <strong>@Money(p.Value)</strong>
+                                        <span class="small @Css(p.Unrealized)">@Signed(p.Unrealized) · @Percent(p.UnrealizedPercent)</span>
+                                    </span>
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                    @if (overview.QuoteNote is { } note)
+                    {
+                        <p class="muted small">@note</p>
+                    }
+                    else
+                    {
+                        <p class="muted small">Ohne Ticker wird mit dem letzten Orderkurs bewertet. Ticker je Wertpapier in den Details hinterlegen.</p>
+                    }
+                </Tile>
+
+                @if (report.Closed.Count > 0)
+                {
+                    <details class="fin-details depot-closed">
+                        <summary>Geschlossene Positionen (@report.Closed.Count)</summary>
+                        <ul class="list">
+                            @foreach (var p in report.Closed)
+                            {
+                                <li>
+                                    <a class="row-link" href="@PositionHref(p)">
+                                        <span class="row-main">
+                                            <strong>@p.Profile.Name</strong>
+                                            <span class="row-sub">zuletzt @BrokerDisplay.Date(p.Transactions[^1].TimeUtc, Clock.LocalTimeZone)</span>
+                                        </span>
+                                        <span class="fin-num"><strong class="@Css(p.Realized + p.Dividends + p.Interest)">@Signed(p.Realized + p.Dividends + p.Interest)</strong></span>
+                                    </a>
+                                </li>
+                            }
+                        </ul>
+                    </details>
+                }
+                break;
+
+            case "ertraege":
+                <Tile Title="Summe">
+                    <dl class="depot-sums">
+                        <dt>Dividenden</dt><dd>@Money(report.Dividends)</dd>
+                        <dt>Zinsen</dt><dd>@Money(report.Interest)</dd>
+                        <dt>Prämien (Saveback, Bonus)</dt><dd>@Money(report.Bonus)</dd>
+                        <dt>Realisierte Gewinne</dt><dd class="@Css(report.Realized)">@Signed(report.Realized)</dd>
+                        <dt>Steuern</dt><dd class="@Css(report.Taxes)">@Signed(report.Taxes)</dd>
+                        <dt>Gebühren</dt><dd class="@Css(report.Fees)">@Signed(report.Fees)</dd>
+                    </dl>
+                </Tile>
+
+                <Tile Title="Letzte 12 Monate">
+                    <ul class="list alloc-list">
+                        @foreach (var m in report.ByMonth)
+                        {
+                            <li class="alloc-row">
+                                <span class="alloc-label">@MonthShort(m.Year, m.Month)</span>
+                                <span class="alloc-bar"><span style="width: @Width(m.Total, MaxMonth)"></span></span>
+                                <span class="alloc-value">@Money(m.Total)</span>
+                            </li>
+                        }
+                    </ul>
+                </Tile>
+
+                <Tile Title="Je Jahr">
+                    <div class="table-scroll">
+                        <table class="fin-table depot-table">
+                            <thead><tr><th>Jahr</th><th>Dividenden</th><th>Zinsen</th><th>Prämien</th><th>Steuern</th></tr></thead>
+                            <tbody>
+                                @foreach (var y in report.ByYear.Reverse())
+                                {
+                                    <tr><td>@y.Year</td><td>@Money(y.Dividends)</td><td>@Money(y.Interest)</td><td>@Money(y.Bonus)</td><td>@Signed(y.Taxes)</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </Tile>
+
+                @if (TopPayers.Count > 0)
+                {
+                    <Tile Title="Größte Ausschütter">
+                        <ul class="list">
+                            @foreach (var p in TopPayers)
+                            {
+                                <li><a class="row-link" href="@PositionHref(p)"><span class="row-main">@p.Profile.Name</span><span class="fin-num">@Money(p.Dividends + p.Interest)</span></a></li>
+                            }
+                        </ul>
+                    </Tile>
+                }
+                break;
+
+            case "verteilung":
+                @Allocation("Länder", report.ByCountry)
+                @Allocation("Währungen", report.ByCurrency)
+                @Allocation("Anlageart", report.ByKind)
+                @Allocation("Positionen", report.ByPosition)
+                <p class="muted small depot-hint">Gewichtet nach aktuellem Wert. ETFs werden nicht aufgeschlüsselt, Länder und Währungen von Aktien
+                    folgen der ISIN bzw. den Dividenden – in den Details eines Wertpapiers lässt sich beides ändern.</p>
+                break;
+
+            default:
+                <Tile>
+                    <ul class="list">
+                        @foreach (var t in Recent)
+                        {
+                            <li class="fin-row">
+                                <span class="fin-main">
+                                    <strong>@BrokerDisplay.Kind(t.Kind)@(t.Name is { } n ? " · " + n : string.Empty)</strong>
+                                    <span class="muted small">@BrokerDisplay.Date(t.TimeUtc, Clock.LocalTimeZone)@(BrokerDisplay.Detail(t) is { Length: > 0 } d ? " · " + d : string.Empty)</span>
+                                </span>
+                                <span class="fin-num"><strong class="@Css(t.CashEffect)">@Signed(t.CashEffect)</strong></span>
+                            </li>
+                        }
+                    </ul>
+                    @if (all.Count > shown)
+                    {
+                        <button class="link-action" @onclick="() => shown += 50">Ältere anzeigen (@(all.Count - shown) weitere)</button>
+                    }
+                </Tile>
+                <dl class="depot-sums depot-cash">
+                    <dt>Einzahlungen</dt><dd>@Money(report.Deposits)</dd>
+                    <dt>Auszahlungen</dt><dd>@Signed(report.Withdrawals)</dd>
+                    <dt>Kartenzahlungen</dt><dd>@Signed(report.CardSpending)</dd>
+                    <dt>Verrechnungskonto laut Export</dt><dd>@Money(report.Cash)</dd>
+                </dl>
+                break;
+        }
+
+        @if (report.Unassigned > 0)
+        {
+            <p class="muted small depot-hint">@report.Unassigned Buchungen (z. B. Kapitalmaßnahmen) sind nicht zugeordnet und werden nicht verrechnet.</p>
+        }
+    }
+</div>
+
+@code {
+    private static readonly (string Key, string Label)[] Sections = [("positionen", "Positionen"), ("ertraege", "Erträge"), ("verteilung", "Verteilung"), ("buchungen", "Buchungen")];
+
+    private BrokerOverview? overview;
+    private BrokerReport? report;
+    private IReadOnlyList<BrokerTransaction> all = [];
+    private string section = "positionen";
+    private int shown = 50;
+
+    [SupplyParameterFromQuery(Name = "ansicht")]
+    public string? View { get; set; }
+
+    private string Subtitle => report?.From is { } from && report.To is { } to
+        ? $"Trade Republic · {BrokerDisplay.Date(from, Clock.LocalTimeZone)} bis {BrokerDisplay.Date(to, Clock.LocalTimeZone)}"
+        : "Trade Republic";
+
+    private decimal MaxMonth => report!.ByMonth.Select(m => m.Total).DefaultIfEmpty(0).Max();
+
+    private IReadOnlyList<BrokerPosition> TopPayers => [.. report!.Open.Concat(report.Closed).Where(p => p.Dividends + p.Interest > 0).OrderByDescending(p => p.Dividends + p.Interest).Take(5)];
+
+    private IEnumerable<BrokerTransaction> Recent => all.Take(shown);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sections.Any(s => s.Key == View))
+        {
+            section = View!;
+        }
+
+        overview = await BrokerReports.LoadAsync(Store, Markets, Clock);
+        report = overview.Report;
+        all = [.. overview.Transactions.Reverse()];
+    }
+
+    private string Share(decimal value) => report!.Value > 0 ? (value / report.Value * 100).ToString("0.0", De) + " %" : string.Empty;
+
+    private static string PositionHref(BrokerPosition p) => "finanzen/depot/wertpapier/" + Uri.EscapeDataString(p.Profile.Symbol);
+
+    private static string Width(decimal value, decimal max)
+        => (max > 0 ? Math.Clamp(value / max * 100, 0, 100) : 0).ToString("0.#", CultureInfo.InvariantCulture) + "%";
+
+    private static string MonthShort(int year, int month) => new DateTime(year, month, 1).ToString("MMM yy", De);
+
+    private RenderFragment Allocation(string title, IReadOnlyList<AllocationSlice> slices) => __builder =>
+    {
+        <Tile Title="@title">
+            <ul class="list alloc-list">
+                @foreach (var s in slices)
+                {
+                    <li class="alloc-row">
+                        <span class="alloc-label">@s.Label</span>
+                        <span class="alloc-bar"><span style="width: @Width(s.Percent, 100)"></span></span>
+                        <span class="alloc-value">@s.Percent.ToString("0.0", De) %</span>
+                    </li>
+                }
+            </ul>
+        </Tile>
+    };
+}

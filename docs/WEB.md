@@ -486,6 +486,20 @@ Datenbank des Kontos (Tabellen `Holding` und `BankTransaction`, Migration 4) und
 - **Limits:** Monatslimit je Kategorie mit Fortschrittsbalken (rot bei Überschreitung).
 - Code: `LifeDashboard.Core/Finance` (CSV, Kategorien, Monat, Depot), `SqliteFinanceStore`, `FinanzenPage.razor`.
 
+### Depot aus Trade Republic (`/finanzen/depot`)
+- **Hochladen** (`/finanzen/depot/import`): Transaktionsexport aus Trade Republic (Profil → Kontoauszüge →
+  Transaktionsexport, CSV). Am einfachsten immer „Alle Transaktionen“ hochladen: Jede Buchung hat einen Schlüssel
+  (Transaktions-ID, sonst Fingerabdruck der Zeile); schon Erfasstes wird vor dem Übernehmen als „schon erfasst“
+  angezeigt und übersprungen. Jeder Upload landet in der Historie.
+- **Auswertung**: Positionen (Durchschnittskosten inkl. Kaufgebühren), realisierte Gewinne, Dividenden, Zinsen,
+  Prämien (Saveback, Bonus), Steuern, Gebühren, Erträge je Monat/Jahr, Verteilung nach Land, Währung, Anlageart und
+  Position. ETFs zählen bewusst als „ETF“ (keine Durchschau), Krypto als „Krypto“; bei Aktien kommt das Land aus der
+  ISIN und die Währung aus Fremdwährungs-Dividenden bzw. dem Land.
+- **Bewertung**: mit dem letzten Orderkurs aus dem Export; wer pro Wertpapier einen Ticker an einem Euro-Handelsplatz
+  hinterlegt (z. B. `VWCE.DE`), bekommt den aktuellen Kurs. Art, Land und Währung lassen sich je Wertpapier überschreiben.
+- Das Format ist nicht offiziell dokumentiert; der Parser sucht die Spalten über ihre Namen (`datetime`, `category`,
+  `type`, `amount`, `currency`, …). Unbekannte Buchungsarten (z. B. Splits) werden angezeigt, aber nicht verrechnet.
+
 ## Assistent („Frag das Dashboard“) – vorbereitet, noch nicht eingebunden
 Geplant: Fragen wie „Was steht morgen an?“ oder „Wie viel habe ich im November für Lebensmittel ausgegeben?“ beantwortet
 ein Sprachmodell aus den eigenen Dashboard-Daten. Bisher gibt es nur den Zugang, **keine Seite und keinen Aufruf**:

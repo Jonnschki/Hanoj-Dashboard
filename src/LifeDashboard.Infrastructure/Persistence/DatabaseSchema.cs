@@ -150,6 +150,54 @@ public static class DatabaseSchema
             "ALTER TABLE Todo ADD COLUMN PlanStartUtcTicks INTEGER NULL",
             "ALTER TABLE Todo ADD COLUMN PlanMinutes INTEGER NULL",
         ],
+
+        // Version 8: Broker-Import (Trade Republic). Key = Transaktions-ID oder Fingerabdruck (Schutz vor Doppelimport),
+        // Beträge als Text (decimal exakt), Kategorie/Typ roh aus dem Export (die Zuordnung rechnet Core beim Laden).
+        [
+            """
+            CREATE TABLE BrokerTransaction (
+                Key               TEXT PRIMARY KEY,
+                TimeUtcTicks      INTEGER NOT NULL,
+                Category          TEXT NOT NULL,
+                Type              TEXT NOT NULL,
+                Symbol            TEXT NULL,
+                Name              TEXT NULL,
+                AssetClass        TEXT NULL,
+                Shares            TEXT NOT NULL,
+                Price             TEXT NULL,
+                Amount            TEXT NOT NULL,
+                Fee               TEXT NOT NULL,
+                Tax               TEXT NOT NULL,
+                Currency          TEXT NOT NULL,
+                OriginalAmount    TEXT NULL,
+                OriginalCurrency  TEXT NULL,
+                FxRate            TEXT NULL,
+                Description       TEXT NULL,
+                ImportId          TEXT NOT NULL
+            )
+            """,
+            "CREATE INDEX IX_BrokerTransaction_Time ON BrokerTransaction (TimeUtcTicks)",
+            """
+            CREATE TABLE BrokerImport (
+                Id                TEXT PRIMARY KEY,
+                FileName          TEXT NOT NULL,
+                ImportedUtcTicks  INTEGER NOT NULL,
+                Added             INTEGER NOT NULL,
+                Skipped           INTEGER NOT NULL,
+                FromUtcTicks      INTEGER NULL,
+                ToUtcTicks        INTEGER NULL
+            )
+            """,
+            """
+            CREATE TABLE BrokerInstrument (
+                Symbol    TEXT PRIMARY KEY,
+                Kind      TEXT NULL,
+                Country   TEXT NULL,
+                Currency  TEXT NULL,
+                Ticker    TEXT NULL
+            )
+            """,
+        ],
     ];
 
     /// <summary>Aktuelle Zielversion.</summary>

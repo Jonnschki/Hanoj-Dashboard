@@ -194,6 +194,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<Persistence.SqliteActivityStore>();
         services.AddSingleton<Persistence.SqliteTodoStore>();
         services.AddSingleton<Persistence.SqliteFinanceStore>();
+        services.AddSingleton<Persistence.SqliteBrokerStore>();
         var app = configuration.GetSection(AppOptions.Section).Get<AppOptions>() ?? new AppOptions();
         if (app.UseDemoData)
         {

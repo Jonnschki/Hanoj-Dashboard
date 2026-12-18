@@ -224,7 +224,7 @@ public static class BankCsv
     }
 
     /// <summary>CSV mit Anführungszeichen ("a;b" bleibt ein Feld, "" ist ein Anführungszeichen), Zeilenumbrüche in Feldern erlaubt.</summary>
-    private static IEnumerable<IReadOnlyList<string>> Rows(string content, char delimiter)
+    public static IEnumerable<IReadOnlyList<string>> Rows(string content, char delimiter)
     {
         var text = (content ?? string.Empty).TrimStart('﻿');
         var row = new List<string>();

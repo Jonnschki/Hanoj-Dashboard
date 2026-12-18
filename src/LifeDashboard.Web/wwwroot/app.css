@@ -1000,3 +1000,32 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
     .dash-refresh.busy .icon { animation: none; opacity: 0.5; }
 }
 /* === Seiten: Dashboard, Digest, News, Finanzen, Sport, Rückblick (Ende) === */
+
+/* === Seite: Depot / Broker-Import (Anfang) === */
+.depot-stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.depot-sums { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; margin: 0; }
+.depot-sums dt { color: var(--muted); }
+.depot-sums dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.depot-sums dd.up { color: var(--positive); }
+.depot-sums dd.down { color: var(--negative); }
+.depot-cash { padding: 0 4px; font-size: 14px; }
+.depot-hint { padding: 0 4px; }
+.depot-closed { padding: 0 4px; }
+.depot-table td, .depot-table th { text-align: right; }
+.depot-table td:first-child, .depot-table th:first-child { text-align: left; }
+.depot-check { margin: 4px 0 0; }
+.depot-warnings { margin: 6px 0 0; padding-left: 18px; }
+.alloc-list > li.alloc-row { display: grid; grid-template-columns: minmax(70px, 34%) 1fr auto; align-items: center; gap: 10px; }
+.alloc-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alloc-bar { height: 8px; border-radius: 4px; background: var(--fill); overflow: hidden; }
+.alloc-bar > span { display: block; height: 100%; border-radius: 4px; background: var(--primary); }
+.alloc-value { min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; }
+.fin-stat strong.up { color: var(--positive); }
+.depot-check { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 600px) {
+    .depot-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .depot-stats .fin-stat { padding: 10px 8px; }
+    .depot-stats .fin-stat strong { font-size: 15px; overflow-wrap: anywhere; }
+    .depot-stats .fin-stat .muted.small:last-child { display: none; }
+}
+/* === Seite: Depot / Broker-Import (Ende) === */

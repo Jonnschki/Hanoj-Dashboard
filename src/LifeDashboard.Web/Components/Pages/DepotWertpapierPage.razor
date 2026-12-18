@@ -1,0 +1,148 @@
+@page "/finanzen/depot/wertpapier/{Symbol}"
+@using LifeDashboard.Core.Finance.Broker
+@using LifeDashboard.Infrastructure.Persistence
+@using static LifeDashboard.Web.Display.FinanceDisplay
+@inject SqliteBrokerStore Store
+@inject IMarketDataProvider Markets
+@inject IClock Clock
+
+<PageTitle>@(position?.Profile.Name ?? "Wertpapier") · Life Dashboard</PageTitle>
+
+@* Unterseite vom Depot: ein Wertpapier mit allen Buchungen und eigenen Angaben (Art, Land, Währung, Ticker für Kurse). *@
+<div class="page narrow">
+    <PageHeader Title="@(position?.Profile.Name ?? Symbol)" Subtitle="@Symbol" Back="finanzen/depot" BackLabel="Depot" />
+
+    @if (overview is null)
+    {
+        <p class="muted">Lädt …</p>
+    }
+    else if (position is null)
+    {
+        <p class="empty-state">Zu @Symbol gibt es keine Buchungen.</p>
+    }
+    else
+    {
+        var p = position;
+        <div class="fin-stats depot-stats">
+            <div class="fin-stat">
+                <span class="muted small">@(p.IsOpen ? "Wert" : "Ergebnis")</span>
+                @if (p.IsOpen)
+                {
+                    <strong>@Money(p.Value)</strong>
+                    <span class="small @Css(p.Unrealized)">@Signed(p.Unrealized) (@Percent(p.UnrealizedPercent))</span>
+                }
+                else
+                {
+                    <strong class="@Css(p.TotalReturn)">@Signed(p.TotalReturn)</strong>
+                    <span class="muted small">geschlossen</span>
+                }
+            </div>
+            <div class="fin-stat">
+                <span class="muted small">Erträge</span>
+                <strong>@Money(p.Dividends + p.Interest)</strong>
+                <span class="muted small">Steuern @Signed(p.Taxes)</span>
+            </div>
+        </div>
+
+        <Tile>
+            <dl class="depot-sums">
+                <dt>Stück</dt><dd>@Number(p.Shares)</dd>
+                <dt>Einstand</dt><dd>@Money(p.Cost)</dd>
+                <dt>Ø Kaufkurs</dt><dd>@(p.AveragePrice is { } avg ? Money(avg) : "–")</dd>
+                <dt>Kurs</dt><dd>@(p.Price is { } price ? Money(price) : "–") <span class="muted small">@BrokerDisplay.Source(p.PriceSource)</span></dd>
+                <dt>Realisiert</dt><dd class="@Css(p.Realized)">@Signed(p.Realized)</dd>
+                <dt>Gebühren</dt><dd>@Signed(p.Fees)</dd>
+                <dt>Art</dt><dd>@InstrumentClassifier.KindLabel(p.Profile.Kind)</dd>
+                <dt>Land</dt><dd>@p.Profile.Country</dd>
+                <dt>Währung</dt><dd>@p.Profile.Currency</dd>
+            </dl>
+        </Tile>
+
+        <p class="section-label">Buchungen</p>
+        <Tile>
+            <ul class="list">
+                @foreach (var t in p.Transactions.Reverse())
+                {
+                    <li class="fin-row">
+                        <span class="fin-main">
+                            <strong>@BrokerDisplay.Kind(t.Kind)</strong>
+                            <span class="muted small">@BrokerDisplay.Date(t.TimeUtc, Clock.LocalTimeZone)@(BrokerDisplay.Detail(t) is { Length: > 0 } d ? " · " + d : string.Empty)</span>
+                        </span>
+                        <span class="fin-num"><strong class="@Css(t.CashEffect)">@Signed(t.CashEffect)</strong></span>
+                    </li>
+                }
+            </ul>
+        </Tile>
+
+        <details class="fin-details" open="@editOpen">
+            <summary>Angaben anpassen</summary>
+            <div class="form-stack">
+                <label class="fin-label">Art
+                    <select class="input" @bind="kind">
+                        @foreach (var (value, label) in BrokerDisplay.KindChoices)
+                        {
+                            <option value="@(value?.ToString() ?? string.Empty)">@label</option>
+                        }
+                    </select>
+                </label>
+                <label class="fin-label">Land (leer = automatisch)
+                    <input class="input" @bind="country" maxlength="40" placeholder="z. B. USA" />
+                </label>
+                <label class="fin-label">Währung (leer = automatisch)
+                    <input class="input" @bind="currency" maxlength="10" placeholder="z. B. USD" />
+                </label>
+                <label class="fin-label">Ticker für aktuelle Kurse (Euro-Handelsplatz)
+                    <input class="input" @bind="ticker" maxlength="20" placeholder="z. B. APC.DE oder VWCE.DE" />
+                </label>
+                <div class="form-actions">
+                    <button class="btn btn-primary" @onclick="SaveAsync">Speichern</button>
+                    <button class="link-action" @onclick="ResetAsync">Zurücksetzen</button>
+                </div>
+                @if (saved is not null)
+                {
+                    <p class="notice" role="status">@saved</p>
+                }
+            </div>
+        </details>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public string Symbol { get; set; } = string.Empty;
+
+    private BrokerOverview? overview;
+    private BrokerPosition? position;
+    private string kind = string.Empty;
+    private string? country;
+    private string? currency;
+    private string? ticker;
+    private string? saved;
+    private bool editOpen;
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        overview = await BrokerReports.LoadAsync(Store, Markets, Clock);
+        position = overview.Report.Open.Concat(overview.Report.Closed).FirstOrDefault(p => p.Profile.Symbol == Symbol);
+        var settings = (await Store.GetInstrumentsAsync()).GetValueOrDefault(Symbol);
+        kind = settings?.Kind?.ToString() ?? string.Empty;
+        (country, currency, ticker) = (settings?.Country, settings?.Currency, settings?.Ticker);
+    }
+
+    private async Task SaveAsync()
+    {
+        InstrumentKind? chosen = Enum.TryParse<InstrumentKind>(kind, out var k) ? k : null;
+        await Store.SaveInstrumentAsync(new InstrumentSettings(Symbol, chosen, country, currency, ticker));
+        await LoadAsync();
+        (saved, editOpen) = ("Gespeichert.", true);
+    }
+
+    private async Task ResetAsync()
+    {
+        await Store.SaveInstrumentAsync(new InstrumentSettings(Symbol));
+        await LoadAsync();
+        (saved, editOpen) = ("Zurück auf automatische Erkennung.", true);
+    }
+}
