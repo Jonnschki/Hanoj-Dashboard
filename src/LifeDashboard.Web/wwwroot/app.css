@@ -674,16 +674,12 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 .todo-mini li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Aufgaben-Management: Filter, Wichtigkeit, Listen, im Kalender einplanen */
-.todo-filter { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
 .chip-count { opacity: .7; margin-left: 2px; }
 .todo-meta { display: flex; flex-wrap: wrap; gap: 0 6px; }
 .todo-planned { white-space: nowrap; color: var(--primary); }
 .todo-list-tag { white-space: nowrap; color: var(--warning); }
 .todo-list > li.todo.prio-high { box-shadow: inset 3px 0 0 var(--warning); padding-left: 10px; }
 .todo-list > li.todo.prio-low .todo-text { color: var(--muted); }
-.todo-plan { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--separator, var(--fill)); }
-.todo-plan p { margin: 0; }
-.plan-form { display: flex; flex-direction: column; gap: 10px; }
 .badge-task { color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent); }
 .cal-tasks { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--separator, var(--fill)); }
 .cal-tasks > li.todo { display: flex; align-items: center; gap: 10px; }
@@ -877,6 +873,29 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 }
 
 /* === Seite: Aufgaben (Anfang) === */
+.todo-quick { display: flex; flex-direction: column; gap: 8px; }
+.todo-quick-row { display: flex; gap: 8px; align-items: center; }
+.todo-quick-row .input { flex: 1; min-width: 0; }
+.todo-quick-hint { margin: 0 4px; }
+.round-btn-solid { background: var(--primary); color: #fff; width: 44px; height: 44px; }
+.round-btn-solid:disabled { opacity: 0.4; cursor: default; }
+.round-btn.active { background: var(--primary); color: #fff; }
+.section-label.overdue { color: var(--negative); }
+.empty-state { margin: 24px 4px; text-align: center; color: var(--muted); }
+.todo-list > li.todo { flex-wrap: nowrap; }
+.todo-list > li.todo .row-link { flex: 1; }
+.todo-done-toggle { align-self: flex-start; padding-left: 4px; }
+.todo-notes { resize: vertical; min-height: 84px; }
+.detail-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 0 4px; }
+.confirm-box { align-self: stretch; display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--negative) 8%, transparent); }
+.confirm-box p { margin: 0; }
+.slot-list > li { padding: 0; }
+.slot { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; font: inherit; color: var(--text); background: none; border: 0; padding: 12px 2px; cursor: pointer; text-align: left; }
+.slot::before { content: ""; width: 20px; height: 20px; flex: none; border-radius: 999px; border: 2px solid var(--separator); box-sizing: border-box; order: -1; }
+.slot.selected::before { border: 6px solid var(--primary); }
+.slot > span:first-child { flex: 1; }
+.slot-hint { color: var(--positive); font-size: 13px; }
+.slot-custom { padding: 0 0 12px 30px; }
 /* === Seite: Aufgaben (Ende) === */
 
 /* --- Trenner --- */

@@ -7,48 +7,59 @@
 
 <PageTitle>Aufgaben · Life Dashboard</PageTitle>
 
+@*
+    Ruhige Liste: je Aufgabe nur Abhaken, alles andere auf der Unterseite /aufgaben/{Id}
+    (Bearbeiten, Wiederholung, Notizen, Liste, Wichtigkeit, im Kalender einplanen, Löschen).
+*@
 <div class="page narrow">
-    <h1 class="page-title">Aufgaben</h1>
+    <PageHeader Title="Aufgaben" Subtitle="@Summary">
+        <Actions>
+            @if (all is { Count: > 0 })
+            {
+                <button type="button" class="round-btn @(searchOpen ? "active" : "")" aria-label="Suchen" aria-pressed="@(searchOpen ? "true" : "false")" @onclick="ToggleSearch">
+                    <span class="icon" style="--icon: url('icons/search.svg')"></span>
+                </button>
+            }
+        </Actions>
+    </PageHeader>
 
-    <Tile>
-        <form class="todo-add" @onsubmit="AddAsync">
-            <input class="input todo-title" placeholder="Neue Aufgabe … (#Liste, ! = wichtig)" maxlength="@(TodoItem.MaxTitleLength + 60)" @bind="newTitle" aria-label="Titel" />
-            <div class="todo-due">
-                <input class="input" type="date" @bind="newDate" aria-label="Fällig am" />
-                <input class="input" type="time" @bind="newTime" aria-label="Uhrzeit (Erinnerung)" />
-                <button class="btn btn-primary" type="submit" disabled="@isBusy">Hinzufügen</button>
+    <form class="todo-quick" @onsubmit="AddAsync">
+        <div class="todo-quick-row">
+            <input class="input" placeholder="Neue Aufgabe …" maxlength="@(TodoItem.MaxTitleLength + 60)" aria-label="Neue Aufgabe"
+                   @bind="newTitle" @bind:event="oninput" />
+            <button class="round-btn round-btn-solid" type="submit" aria-label="Hinzufügen" disabled="@(isBusy || string.IsNullOrWhiteSpace(newTitle))">
+                <span class="icon" style="--icon: url('icons/plus.svg')"></span>
+            </button>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(newTitle))
+        {
+            <div class="scroll-chips" role="group" aria-label="Fällig">
+                <button type="button" class="chip @(newDay == 0 ? "active" : "")" @onclick="() => newDay = 0">Heute</button>
+                <button type="button" class="chip @(newDay == 1 ? "active" : "")" @onclick="() => newDay = 1">Morgen</button>
+                <button type="button" class="chip @(newDay is null ? "active" : "")" @onclick="() => newDay = null">Ohne Datum</button>
             </div>
-            <div class="chips">
-                <button type="button" class="chip @(newDate == Today ? "active" : "")" @onclick="() => newDate = Today">Heute</button>
-                <button type="button" class="chip @(newDate == Today.AddDays(1) ? "active" : "")" @onclick="() => newDate = Today.AddDays(1)">Morgen</button>
-                <button type="button" class="chip @(newDate is null ? "active" : "")" @onclick="() => { newDate = null; newTime = null; newRepeat = TodoRepeat.None; }">Ohne Datum</button>
-            </div>
-            @RepeatChips(newRepeat, r => { newRepeat = r; if (r != TodoRepeat.None) { newDate ??= Today; } })
-            <p class="muted small">Schnell eingeben: <code>#Arbeit</code> legt die Liste fest, ein <code>!</code> macht die Aufgabe wichtig.
-                Mit Uhrzeit kommt eine Push-Erinnerung. Tippe auf eine Aufgabe, um Notizen zu ergänzen oder sie im Kalender einzuplanen.</p>
-        </form>
+            <p class="muted small todo-quick-hint"><code>#Liste</code> ordnet zu, <code>!</code> macht wichtig. Mehr nach dem Anlegen per Antippen.</p>
+        }
         @if (!string.IsNullOrEmpty(message))
         {
             <p class="notice notice-error" role="status">@message</p>
         }
-    </Tile>
+    </form>
 
-    @if (all is { Count: > 0 })
+    @if (searchOpen)
     {
-        <div class="todo-filter">
-            <input class="input" type="search" placeholder="Suchen …" aria-label="Aufgaben durchsuchen" @bind="search" @bind:event="oninput" @bind:after="Refresh" />
-            <div class="chips" role="group" aria-label="Filter">
-                <button type="button" class="chip @(filterList is null && !onlyImportant ? "active" : "")" @onclick="() => SetFilter(null, false)">Alle</button>
-                <button type="button" class="chip @(onlyImportant ? "active" : "")" aria-pressed="@(onlyImportant ? "true" : "false")" @onclick="() => SetFilter(filterList, !onlyImportant)">⭐ Wichtig</button>
-                @foreach (var (name, open) in lists)
-                {
-                    <button type="button" class="chip @(string.Equals(filterList, name, StringComparison.OrdinalIgnoreCase) ? "active" : "")" @onclick="() => SetFilter(name, onlyImportant)">#@name <span class="chip-count">@open</span></button>
-                }
-                @if (lists.Count > 0)
-                {
-                    <button type="button" class="chip @(filterList == TodoFilter.NoList ? "active" : "")" @onclick="() => SetFilter(TodoFilter.NoList, onlyImportant)">Ohne Liste</button>
-                }
-            </div>
+        <input class="input" type="search" placeholder="Titel, Notizen, Liste …" aria-label="Aufgaben durchsuchen" @bind="search" @bind:event="oninput" @bind:after="Refresh" />
+    }
+
+    @if (ShowFilter)
+    {
+        <div class="scroll-chips" role="group" aria-label="Filter">
+            <button type="button" class="chip @(filterList is null && !onlyImportant ? "active" : "")" @onclick="() => SetFilter(null, false)">Alle</button>
+            <button type="button" class="chip @(onlyImportant ? "active" : "")" aria-pressed="@(onlyImportant ? "true" : "false")" @onclick="() => SetFilter(filterList, !onlyImportant)">⭐ Wichtig</button>
+            @foreach (var (name, open) in lists)
+            {
+                <button type="button" class="chip @(string.Equals(filterList, name, StringComparison.OrdinalIgnoreCase) ? "active" : "")" @onclick="() => SetFilter(name, onlyImportant)">#@name <span class="chip-count">@open</span></button>
+            }
         </div>
     }
 
@@ -60,75 +71,44 @@
         @Section("Ohne Datum", agenda.Someday, null)
         @if (agenda.OpenCount == 0)
         {
-            <Tile><p class="muted">@(Filter.IsActive ? "Keine passenden Aufgaben." : "Nichts zu tun 🎉")</p></Tile>
+            <p class="empty-state">@(Filter.IsActive ? "Keine passenden Aufgaben." : "Nichts zu tun 🎉")</p>
         }
 
         @if (agenda.RecentlyDone.Count > 0)
         {
-            <Tile Title="Erledigt (7 Tage)">
-                <ul class="list todo-list">
-                    @foreach (var todo in agenda.RecentlyDone)
-                    {
-                        <li class="todo done">
-                            <input type="checkbox" checked aria-label="Wieder öffnen" @onchange="() => SetDoneAsync(todo, false)" />
-                            <span class="todo-text">@todo.Title</span>
-                            <button class="icon-button" title="Löschen" aria-label="Löschen" @onclick="() => DeleteAsync(todo)">✕</button>
-                        </li>
-                    }
-                </ul>
-            </Tile>
+            <button type="button" class="link-action todo-done-toggle" aria-expanded="@(showDone ? "true" : "false")" @onclick="() => showDone = !showDone">
+                @(showDone ? "Erledigte ausblenden" : $"Erledigt ({agenda.RecentlyDone.Count}) anzeigen")
+            </button>
+            @if (showDone)
+            {
+                <Tile>
+                    <ul class="list todo-list">
+                        @foreach (var todo in agenda.RecentlyDone)
+                        {
+                            <li class="todo done">
+                                <input type="checkbox" checked aria-label="Wieder öffnen" @onchange="() => ReopenAsync(todo)" />
+                                <a class="row-link" href="aufgaben/@todo.Id"><span class="row-main">@todo.Title</span></a>
+                            </li>
+                        }
+                    </ul>
+                </Tile>
+            }
         }
     }
 </div>
 
-<datalist id="todo-lists">
-    @foreach (var (name, _) in lists)
-    {
-        <option value="@name"></option>
-    }
-</datalist>
-
 @code {
-    [SupplyParameterFromQuery(Name = "plan")]
-    public string? PlanId { get; set; }
-
     private IReadOnlyList<TodoItem>? all;
     private TodoAgenda? agenda;
     private IReadOnlyList<(string Name, int Open)> lists = [];
     private string newTitle = string.Empty;
-    private DateOnly? newDate;
-    private TimeOnly? newTime;
-    private TodoRepeat newRepeat = TodoRepeat.None;
+    private int? newDay = 0; // 0 = heute, 1 = morgen, null = ohne Datum
 
-    // Filter
     private string? filterList;
     private bool onlyImportant;
+    private bool searchOpen;
     private string? search;
-
-    // Bearbeiten direkt in der Liste (immer nur eine Aufgabe)
-    private string? editId;
-    private string editTitle = string.Empty;
-    private DateOnly? editDate;
-    private TimeOnly? editTime;
-    private TodoRepeat editRepeat;
-    private string? editList;
-    private TodoPriority editPriority;
-    private string? editNotes;
-    private string? editMessage;
-
-    // Im Kalender einplanen (im Bearbeiten-Bereich)
-    private bool planOpen;
-    private IReadOnlyList<CalendarInfo>? calendars;
-    private string? planCalendarId;
-    private DateOnly planDate;
-    private TimeOnly planTime;
-    private int planMinutes = TodoScheduling.DefaultMinutes;
-    private IReadOnlyList<DateTimeOffset> suggestions = [];
-    private string? planMessage;
-    private string? planNotice;
-
-    // ✕ bei Serien oder eingeplanten Aufgaben fragt nach
-    private string? confirmDeleteId;
+    private bool showDone;
     private string? message;
     private bool isBusy;
 
@@ -136,16 +116,30 @@
 
     private TodoFilter Filter => new(filterList, onlyImportant, search);
 
-    protected override async Task OnInitializedAsync()
+    // Filterzeile nur, wenn es etwas zu filtern gibt (Listen oder wichtige Aufgaben).
+    private bool ShowFilter => lists.Count > 0 || onlyImportant || all?.Any(t => !t.IsDone && t.Priority == TodoPriority.High) == true;
+
+    private string Summary
     {
-        newDate = Today;
-        await LoadAsync();
-        if (PlanId is not null && all?.FirstOrDefault(t => t.Id == PlanId && !t.IsDone) is { } todo)
+        get
         {
-            StartEdit(todo);
-            await OpenPlanAsync(todo);
+            if (all is null)
+            {
+                return string.Empty;
+            }
+
+            var full = TodoAgenda.From(all, Today, Clock.UtcNow);
+            if (full.OpenCount == 0)
+            {
+                return "Alles erledigt";
+            }
+
+            var overdue = full.Overdue.Count > 0 ? $" · {full.Overdue.Count} überfällig" : string.Empty;
+            return $"{full.DueNow.Count} heute fällig{overdue} · {full.OpenCount} offen";
         }
     }
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
 
     private async Task LoadAsync()
     {
@@ -160,7 +154,7 @@
             return;
         }
 
-        lists = TodoFilter.Lists(all);
+        lists = TodoFilter.Lists(all.Where(t => !t.IsDone));
         agenda = TodoAgenda.From(Filter.Apply(all), Today, Clock.UtcNow);
     }
 
@@ -171,6 +165,16 @@
         Refresh();
     }
 
+    private void ToggleSearch()
+    {
+        searchOpen = !searchOpen;
+        if (!searchOpen)
+        {
+            search = null;
+            Refresh();
+        }
+    }
+
     private RenderFragment Section(string title, IReadOnlyList<TodoItem> items, string? css) => __builder =>
     {
         if (items.Count == 0)
@@ -178,31 +182,30 @@
             return;
         }
 
-        <Tile Title="@($"{title} · {items.Count}")" Class="@css">
+        <p class="section-label @css">@title</p>
+        <Tile>
             <ul class="list todo-list">
                 @foreach (var todo in items)
                 {
-                    @if (todo.Id == editId)
-                    {
-                        @EditForm(todo)
-                    }
-                    else
-                    {
-                        <li class="todo @(todo.Priority == TodoPriority.High ? "prio-high" : todo.Priority == TodoPriority.Low ? "prio-low" : "")">
-                            <input type="checkbox" aria-label="Erledigt" @onchange="() => CompleteAsync(todo)" />
-                            <button type="button" class="todo-text todo-open" title="Bearbeiten" @onclick="() => StartEdit(todo)">
+                    <li class="todo @(todo.Priority == TodoPriority.High ? "prio-high" : todo.Priority == TodoPriority.Low ? "prio-low" : "")">
+                        <input type="checkbox" aria-label="Erledigt: @todo.Title" @onchange="() => CompleteAsync(todo)" />
+                        <a class="row-link" href="aufgaben/@todo.Id">
+                            <span class="row-main">
                                 <span>@(todo.Priority == TodoPriority.High ? "⭐ " : "")@todo.Title</span>
-                                <span class="muted small todo-meta">
-                                    <span class="@(todo.DueDate < Today ? "error" : "")">@TodoDisplay.Due(todo, Today)@(todo.DueTime is not null ? " · 🔔" : "")</span>
-                                    @if (TodoDisplay.Repeat(todo) is { } repeat)
+                                <span class="row-sub">
+                                    @if (todo.DueDate is not null)
                                     {
-                                        <span class="todo-repeat" title="Wiederkehrend">· 🔁 @repeat</span>
+                                        <span class="@(todo.DueDate < Today ? "error" : "")">@TodoDisplay.Due(todo, Today)@(todo.DueTime is not null ? " 🔔" : "")</span>
                                     }
-                                    @if (TodoDisplay.Plan(todo, Clock.LocalTimeZone, Today) is { } planned)
+                                    @if (todo.IsRecurring)
                                     {
-                                        <span class="todo-planned" title="Im Kalender eingeplant">· 📅 @planned</span>
+                                        <span title="Wiederkehrend">🔁</span>
                                     }
-                                    @if (todo.ListName is not null)
+                                    @if (todo.Plan is not null)
+                                    {
+                                        <span class="todo-planned" title="Im Kalender eingeplant">📅 @TodoDisplay.Plan(todo, Clock.LocalTimeZone, Today)</span>
+                                    }
+                                    @if (todo.ListName is not null && filterList is null)
                                     {
                                         <span class="todo-list-tag">#@todo.ListName</span>
                                     }
@@ -211,166 +214,27 @@
                                         <span title="Hat Notizen">📝</span>
                                     }
                                 </span>
-                            </button>
-                            @if (todo.Id == confirmDeleteId)
-                            {
-                                <div class="todo-confirm">
-                                    @if (todo.IsRecurring)
-                                    {
-                                        <button class="btn btn-secondary btn-small" @onclick="() => SkipAsync(todo)">Diesmal überspringen</button>
-                                    }
-                                    <button class="btn btn-danger btn-small" @onclick="() => DeleteAsync(todo)">@DeleteLabel(todo)</button>
-                                    <button class="btn btn-secondary btn-small" @onclick="() => confirmDeleteId = null">Abbrechen</button>
-                                </div>
-                            }
-                            else
-                            {
-                                @if (todo.DueDate is null || todo.DueDate <= Today)
-                                {
-                                    <button class="btn btn-secondary btn-small" title="Auf morgen verschieben" @onclick="() => PostponeAsync(todo)">Morgen</button>
-                                }
-                                <button class="icon-button" title="Löschen" aria-label="Löschen" @onclick="() => AskDeleteAsync(todo)">✕</button>
-                            }
-                        </li>
-                    }
+                            </span>
+                        </a>
+                    </li>
                 }
             </ul>
         </Tile>
     };
 
-    private RenderFragment EditForm(TodoItem todo) => __builder =>
-    {
-        <li class="todo-edit">
-            <form class="todo-add" @onsubmit="() => SaveEditAsync(todo)">
-                <input class="input" maxlength="@TodoItem.MaxTitleLength" @bind="editTitle" aria-label="Titel" />
-                <div class="todo-due">
-                    <input class="input" type="date" @bind="editDate" aria-label="Fällig am" />
-                    <input class="input" type="time" @bind="editTime" aria-label="Uhrzeit (Erinnerung)" />
-                </div>
-                @RepeatChips(editRepeat, r => { editRepeat = r; if (r != TodoRepeat.None) { editDate ??= Today; } })
-                <div class="chips" role="group" aria-label="Wichtigkeit">
-                    @foreach (var (priority, label) in TodoDisplay.PriorityChoices)
-                    {
-                        <button type="button" class="chip @(editPriority == priority ? "active" : "")" aria-pressed="@(editPriority == priority ? "true" : "false")" @onclick="() => editPriority = priority">@label</button>
-                    }
-                </div>
-                <label class="field">
-                    <span class="field-label">Liste</span>
-                    <input class="input" list="todo-lists" maxlength="@TodoItem.MaxListLength" placeholder="z. B. Arbeit, Einkauf" @bind="editList" />
-                </label>
-                <label class="field">
-                    <span class="field-label">Notizen</span>
-                    <textarea class="input event-notes" rows="3" maxlength="@TodoItem.MaxNotesLength" @bind="editNotes"></textarea>
-                </label>
-                @if (!string.IsNullOrEmpty(editMessage))
-                {
-                    <p class="notice notice-error" role="status">@editMessage</p>
-                }
-                <div class="todo-edit-actions">
-                    <button class="btn btn-primary btn-small" type="submit" disabled="@isBusy">Speichern</button>
-                    <button class="btn btn-secondary btn-small" type="button" @onclick="CancelEdit">Abbrechen</button>
-                    <button class="btn btn-secondary btn-small btn-danger-text" type="button" @onclick="() => AskDeleteAsync(todo)">@(todo.IsRecurring ? "Serie löschen …" : "Löschen")</button>
-                </div>
-                @if (todo.Id == confirmDeleteId)
-                {
-                    <div class="todo-confirm">
-                        <button class="btn btn-danger btn-small" type="button" @onclick="() => DeleteAsync(todo)">@DeleteLabel(todo)</button>
-                        <button class="btn btn-secondary btn-small" type="button" @onclick="() => confirmDeleteId = null">Abbrechen</button>
-                    </div>
-                }
-            </form>
-
-            <div class="todo-plan">
-                <span class="field-label">📅 Im Kalender</span>
-                @if (todo.Plan is not null && !planOpen)
-                {
-                    <p>Eingeplant: <strong>@TodoDisplay.Plan(todo, Clock.LocalTimeZone, Today)</strong> · @CalendarName(todo.Plan.CalendarId)</p>
-                    <div class="todo-edit-actions">
-                        <button class="btn btn-secondary btn-small" type="button" disabled="@isBusy" @onclick="() => OpenPlanAsync(todo)">Verschieben</button>
-                        <button class="btn btn-secondary btn-small btn-danger-text" type="button" disabled="@isBusy" @onclick="() => UnplanAsync(todo)">Austragen</button>
-                    </div>
-                }
-                else if (!planOpen)
-                {
-                    <p class="muted small">Blockt Zeit in deinem Kalender, damit die Aufgabe wirklich erledigt wird.</p>
-                    <button class="btn btn-secondary btn-small" type="button" disabled="@isBusy" @onclick="() => OpenPlanAsync(todo)">Zeit einplanen …</button>
-                }
-                else if (calendars is null)
-                {
-                    <p class="muted small">Lädt Kalender …</p>
-                }
-                else if (calendars.Count == 0)
-                {
-                    <p class="muted small">Dafür braucht es einen eigenen Google- oder Outlook-Kalender (Einstellungen).</p>
-                }
-                else
-                {
-                    <div class="plan-form">
-                        <div class="chips" role="group" aria-label="Dauer">
-                            @foreach (var minutes in TodoScheduling.DurationChoices)
-                            {
-                                <button type="button" class="chip @(planMinutes == minutes ? "active" : "")" @onclick="() => SetDurationAsync(minutes)">@TodoDisplay.Duration(minutes)</button>
-                            }
-                        </div>
-                        @if (suggestions.Count > 0)
-                        {
-                            <div class="chips" role="group" aria-label="Freie Zeiten">
-                                <span class="muted small repeat-label">Frei:</span>
-                                @foreach (var slot in suggestions)
-                                {
-                                    var local = TimeZoneInfo.ConvertTime(slot, Clock.LocalTimeZone);
-                                    var active = planDate == DateOnly.FromDateTime(local.Date) && planTime == TimeOnly.FromDateTime(local.DateTime);
-                                    <button type="button" class="chip @(active ? "active" : "")" @onclick="() => PickSlot(slot)">@TodoDisplay.Slot(slot, Clock.LocalTimeZone, Today)</button>
-                                }
-                            </div>
-                        }
-                        <div class="todo-due">
-                            <input class="input" type="date" aria-label="Datum" @bind="planDate" />
-                            <input class="input" type="time" aria-label="Beginn" @bind="planTime" />
-                        </div>
-                        @if (calendars.Count > 1)
-                        {
-                            <select class="input" aria-label="Kalender" @bind="planCalendarId">
-                                @foreach (var c in calendars)
-                                {
-                                    <option value="@c.Id">@c.Name</option>
-                                }
-                            </select>
-                        }
-                        else
-                        {
-                            <p class="muted small">Kalender: @calendars[0].Name</p>
-                        }
-                        <div class="todo-edit-actions">
-                            <button class="btn btn-primary btn-small" type="button" disabled="@isBusy" @onclick="() => PlanAsync(todo)">@(todo.Plan is null ? "Einplanen" : "Verschieben")</button>
-                            <button class="btn btn-secondary btn-small" type="button" @onclick="() => planOpen = false">Abbrechen</button>
-                        </div>
-                    </div>
-                }
-                @if (!string.IsNullOrEmpty(planMessage))
-                {
-                    <p class="notice notice-error" role="status">@planMessage</p>
-                }
-                @if (!string.IsNullOrEmpty(planNotice))
-                {
-                    <p class="notice" role="status">@planNotice</p>
-                }
-            </div>
-        </li>
-    };
-
-    private static string DeleteLabel(TodoItem todo)
-        => todo.IsRecurring ? "Serie löschen" : todo.Plan is not null ? "Aufgabe und Termin löschen" : "Löschen";
-
-    private string CalendarName(string id) => calendars?.FirstOrDefault(c => c.Id == id)?.Name ?? "Kalender";
-
     private async Task AddAsync()
     {
+        if (isBusy || string.IsNullOrWhiteSpace(newTitle))
+        {
+            return;
+        }
+
         isBusy = true;
         try
         {
             var quick = TodoQuickAdd.Parse(newTitle);
-            var created = TodoItem.Create(quick.Title, newDate, newTime, Clock.UtcNow, newRepeat);
+            var due = newDay is { } days ? Today.AddDays(days) : (DateOnly?)null;
+            var created = TodoItem.Create(quick.Title, due, null, Clock.UtcNow);
             if (created.IsSuccess)
             {
                 // Ist eine Liste gefiltert, landen neue Aufgaben dort (außer die Eingabe nennt eine andere).
@@ -387,20 +251,13 @@
             await Store.SaveAsync(created.Value);
             message = null;
             newTitle = string.Empty;
-            newTime = null;
-            newRepeat = TodoRepeat.None;
+            newDay = 0;
             await LoadAsync();
         }
         finally
         {
             isBusy = false;
         }
-    }
-
-    private async Task SetDoneAsync(TodoItem todo, bool done)
-    {
-        await Store.SetDoneAsync(todo.Id, done, Clock.UtcNow);
-        await LoadAsync();
     }
 
     private async Task CompleteAsync(TodoItem todo)
@@ -409,219 +266,9 @@
         await LoadAsync();
     }
 
-    private async Task PostponeAsync(TodoItem todo)
+    private async Task ReopenAsync(TodoItem todo)
     {
-        // Nur dieser Termin wandert; eine Serie behält ihren Wochentag bzw. Monatstag.
-        await Store.SaveAsync(todo.MoveTo(Today.AddDays(1)));
+        await Store.SetDoneAsync(todo.Id, false, Clock.UtcNow);
         await LoadAsync();
     }
-
-    private async Task SkipAsync(TodoItem todo)
-    {
-        if (todo.Skip(Clock.UtcNow, Clock.LocalTimeZone) is { } next)
-        {
-            await Store.SaveAsync(next);
-        }
-
-        confirmDeleteId = null;
-        await LoadAsync();
-    }
-
-    private async Task AskDeleteAsync(TodoItem todo)
-    {
-        if (todo.IsRecurring || todo.Plan is not null)
-        {
-            confirmDeleteId = todo.Id;
-            return;
-        }
-
-        await DeleteAsync(todo);
-    }
-
-    private async Task DeleteAsync(TodoItem todo)
-    {
-        isBusy = true;
-        try
-        {
-            await Planner.DeleteAsync(todo);
-            confirmDeleteId = null;
-            editId = null;
-            await LoadAsync();
-        }
-        finally
-        {
-            isBusy = false;
-        }
-    }
-
-    private void StartEdit(TodoItem todo)
-    {
-        editId = todo.Id;
-        editTitle = todo.Title;
-        editDate = todo.DueDate;
-        editTime = todo.DueTime;
-        editRepeat = todo.Repeat;
-        editList = todo.ListName;
-        editPriority = todo.Priority;
-        editNotes = todo.Notes;
-        editMessage = null;
-        confirmDeleteId = null;
-        planOpen = false;
-        planMessage = null;
-        planNotice = null;
-        if (todo.Plan is not null)
-        {
-            _ = LoadCalendarsAsync(); // nur für den Kalendernamen
-        }
-    }
-
-    private void CancelEdit()
-    {
-        editId = null;
-        editMessage = null;
-        planOpen = false;
-    }
-
-    private async Task SaveEditAsync(TodoItem todo)
-    {
-        var edited = todo.Edit(editTitle, editDate, editTime, editRepeat);
-        if (edited.IsSuccess)
-        {
-            edited = edited.Value.WithDetails(editList, editPriority, editNotes);
-        }
-
-        if (edited.IsFailure)
-        {
-            editMessage = edited.Error.Message;
-            return;
-        }
-
-        await Store.SaveAsync(edited.Value);
-        editId = null;
-        await LoadAsync();
-    }
-
-    private async Task LoadCalendarsAsync()
-    {
-        if (calendars is null)
-        {
-            calendars = await Planner.GetWritableCalendarsAsync();
-            await InvokeAsync(StateHasChanged);
-        }
-    }
-
-    private async Task OpenPlanAsync(TodoItem todo)
-    {
-        planOpen = true;
-        planMessage = null;
-        planNotice = null;
-        await LoadCalendarsAsync();
-        if (todo.Plan is { } plan)
-        {
-            var local = TimeZoneInfo.ConvertTime(plan.StartUtc, Clock.LocalTimeZone);
-            planCalendarId = plan.CalendarId;
-            planDate = DateOnly.FromDateTime(local.Date);
-            planTime = TimeOnly.FromDateTime(local.DateTime);
-            planMinutes = plan.Minutes;
-            suggestions = await Planner.SuggestAsync(planMinutes);
-            return;
-        }
-
-        planCalendarId = await Planner.DefaultCalendarIdAsync();
-        planMinutes = TodoScheduling.DefaultMinutes;
-        suggestions = await Planner.SuggestAsync(planMinutes);
-        if (suggestions.Count > 0)
-        {
-            PickSlot(suggestions[0]);
-        }
-        else
-        {
-            planDate = todo.DueDate ?? Today;
-            planTime = todo.DueTime ?? TodoScheduling.DayStart.AddHours(1);
-        }
-    }
-
-    private async Task SetDurationAsync(int minutes)
-    {
-        planMinutes = minutes;
-        suggestions = await Planner.SuggestAsync(minutes);
-    }
-
-    private void PickSlot(DateTimeOffset slot)
-    {
-        var local = TimeZoneInfo.ConvertTime(slot, Clock.LocalTimeZone);
-        planDate = DateOnly.FromDateTime(local.Date);
-        planTime = TimeOnly.FromDateTime(local.DateTime);
-    }
-
-    private async Task PlanAsync(TodoItem todo)
-    {
-        isBusy = true;
-        planMessage = null;
-        try
-        {
-            // Erst die Änderungen im Formular übernehmen, damit der Termin den aktuellen Titel und die Notizen trägt.
-            var edited = todo.Edit(editTitle, editDate, editTime, editRepeat);
-            if (edited.IsSuccess)
-            {
-                edited = edited.Value.WithDetails(editList, editPriority, editNotes);
-            }
-
-            if (edited.IsFailure)
-            {
-                planMessage = edited.Error.Message;
-                return;
-            }
-
-            var result = await Planner.PlanAsync(edited.Value, planCalendarId ?? calendars?.FirstOrDefault()?.Id, planDate, planTime, planMinutes);
-            if (result.IsFailure)
-            {
-                planMessage = result.Error.Message;
-                return;
-            }
-
-            planOpen = false;
-            editDate = result.Value.DueDate;
-            editTime = result.Value.DueTime;
-            planNotice = $"Eingeplant: {TodoDisplay.Plan(result.Value, Clock.LocalTimeZone, Today)}. Der Termin steht jetzt in deinem Kalender.";
-            await LoadAsync();
-        }
-        finally
-        {
-            isBusy = false;
-        }
-    }
-
-    private async Task UnplanAsync(TodoItem todo)
-    {
-        isBusy = true;
-        planMessage = null;
-        try
-        {
-            var result = await Planner.UnplanAsync(todo);
-            if (result.IsFailure)
-            {
-                planMessage = result.Error.Message;
-                return;
-            }
-
-            planNotice = "Aus dem Kalender ausgetragen.";
-            await LoadAsync();
-        }
-        finally
-        {
-            isBusy = false;
-        }
-    }
-
-    private RenderFragment RepeatChips(TodoRepeat current, Action<TodoRepeat> choose) => __builder =>
-    {
-        <div class="chips repeat-chips" role="group" aria-label="Wiederholen">
-            <span class="muted small repeat-label">🔁 Wiederholen</span>
-            @foreach (var (repeat, label) in TodoDisplay.RepeatChoices)
-            {
-                <button type="button" class="chip @(current == repeat ? "active" : "")" aria-pressed="@(current == repeat ? "true" : "false")" @onclick="() => choose(repeat)">@label</button>
-            }
-        </div>
-    };
 }

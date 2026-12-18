@@ -1,3 +1,4 @@
+using System.Net;
 using LifeDashboard.Core.Abstractions;
 using LifeDashboard.Core.Domain;
 using LifeDashboard.Core.Todos;
@@ -62,6 +63,27 @@ public sealed class TodoCalendarTests(DashboardFactory factory) : IClassFixture<
         (await store.FindAsync(todo.Id)).Should().BeNull();
         (await EventAsync(services.GetRequiredService<SyncCoordinator>(), planned.Plan!)).Should().BeNull();
         (await planner.PlanAsync(todo, null, day, new TimeOnly(9, 0), 30)).Error.Code.Should().Be("todo.plan");
+    }
+
+    [Fact]
+    public async Task Task_subpages_render_for_the_signed_in_user()
+    {
+        var services = factory.UserServices();
+        var store = services.GetRequiredService<SqliteTodoStore>();
+        var todo = TodoItem.Create("Fenster putzen", null, null, services.GetRequiredService<IClock>().UtcNow).Value;
+        await store.SaveAsync(todo);
+        var client = await factory.SignedInClientAsync();
+
+        var detail = await client.GetAsync($"/aufgaben/{todo.Id}");
+        var plan = await client.GetAsync($"/aufgaben/{todo.Id}/einplanen");
+        var missing = await client.GetStringAsync("/aufgaben/gibt-es-nicht");
+
+        detail.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await detail.Content.ReadAsStringAsync()).Should().Contain("Fenster putzen").And.Contain("Zeit einplanen");
+        plan.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await plan.Content.ReadAsStringAsync()).Should().Contain("Zeit einplanen").And.Contain("Andere Zeit");
+        missing.Should().Contain("gibt es nicht mehr");
+        (await factory.Client().GetAsync($"/aufgaben/{todo.Id}")).StatusCode.Should().Be(HttpStatusCode.Redirect, "nur mit Login");
     }
 
     private static async Task<CalendarEvent?> EventAsync(SyncCoordinator sync, TodoPlan plan)

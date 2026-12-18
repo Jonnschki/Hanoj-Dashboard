@@ -1,0 +1,195 @@
+@page "/aufgaben/{Id}/einplanen"
+@using LifeDashboard.Core.Todos
+@using LifeDashboard.Infrastructure.Persistence
+@inject SqliteTodoStore Store
+@inject TodoCalendarService Planner
+@inject IClock Clock
+@inject NavigationManager Nav
+
+<PageTitle>Einplanen · Life Dashboard</PageTitle>
+
+<div class="page narrow">
+    <PageHeader Title="@(todo?.Plan is null ? "Zeit einplanen" : "Termin verschieben")" Subtitle="@todo?.Title" Back="@($"aufgaben/{Id}")" BackLabel="Aufgabe" />
+
+    @if (loaded && (todo is null || todo.IsDone))
+    {
+        <p class="empty-state">Diese Aufgabe ist erledigt oder gelöscht.</p>
+    }
+    else if (calendars is null)
+    {
+        <p class="muted">Lädt …</p>
+    }
+    else if (calendars.Count == 0)
+    {
+        <p class="empty-state">Dafür braucht es einen eigenen Google- oder Outlook-Kalender. Verbinden unter <a href="einstellungen">Einstellungen</a>.</p>
+    }
+    else if (todo is not null)
+    {
+        <p class="section-label">Dauer</p>
+        <div class="scroll-chips" role="group" aria-label="Dauer">
+            @foreach (var minutes in TodoScheduling.DurationChoices)
+            {
+                <button type="button" class="chip @(planMinutes == minutes ? "active" : "")" @onclick="() => SetDurationAsync(minutes)">@TodoDisplay.Duration(minutes)</button>
+            }
+        </div>
+
+        <p class="section-label">Wann</p>
+        <Tile>
+            <ul class="list slot-list" role="radiogroup" aria-label="Zeitpunkt">
+                @foreach (var slot in suggestions)
+                {
+                    var selected = !customTime && IsSelected(slot);
+                    <li>
+                        <button type="button" class="slot @(selected ? "selected" : "")" role="radio" aria-checked="@(selected ? "true" : "false")" @onclick="() => PickSlot(slot)">
+                            <span>@TodoDisplay.Slot(slot, Clock.LocalTimeZone, Today)</span>
+                            <span class="slot-hint">frei</span>
+                        </button>
+                    </li>
+                }
+                <li>
+                    <button type="button" class="slot @(customTime ? "selected" : "")" role="radio" aria-checked="@(customTime ? "true" : "false")" @onclick="() => customTime = true">
+                        <span>Andere Zeit …</span>
+                    </button>
+                    @if (customTime)
+                    {
+                        <div class="todo-due slot-custom">
+                            <input class="input" type="date" aria-label="Datum" @bind="planDate" />
+                            <input class="input" type="time" aria-label="Beginn" @bind="planTime" />
+                        </div>
+                    }
+                </li>
+            </ul>
+        </Tile>
+
+        @if (calendars.Count > 1)
+        {
+            <p class="section-label">Kalender</p>
+            <select class="input" aria-label="Kalender" @bind="calendarId">
+                @foreach (var c in calendars)
+                {
+                    <option value="@c.Id">@c.Name</option>
+                }
+            </select>
+        }
+
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <p class="notice notice-error" role="alert">@error</p>
+        }
+
+        <div class="form-actions">
+            <button class="btn btn-primary" type="button" disabled="@busy" @onclick="PlanAsync">
+                @(todo.Plan is null ? "Einplanen" : "Verschieben") · @TodoDisplay.Duration(planMinutes)
+            </button>
+        </div>
+        <p class="muted small">Der Termin landet in @(calendars.FirstOrDefault(c => c.Id == calendarId)?.Name ?? "deinem Kalender") und wird wie jeder andere Termin gespiegelt.</p>
+    }
+</div>
+
+@code {
+    [Parameter] public string Id { get; set; } = string.Empty;
+
+    private TodoItem? todo;
+    private bool loaded;
+    private IReadOnlyList<CalendarInfo>? calendars;
+    private IReadOnlyList<DateTimeOffset> suggestions = [];
+    private string? calendarId;
+    private DateOnly planDate;
+    private TimeOnly planTime;
+    private int planMinutes = TodoScheduling.DefaultMinutes;
+    private bool customTime;
+    private string? error;
+    private bool busy;
+
+    private DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Clock.UtcNow, Clock.LocalTimeZone).Date);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        todo = await Store.FindAsync(Id);
+        loaded = true;
+        if (todo is null || todo.IsDone)
+        {
+            return;
+        }
+
+        calendars = await Planner.GetWritableCalendarsAsync();
+        if (todo.Plan is { } plan)
+        {
+            calendarId = plan.CalendarId;
+            planMinutes = plan.Minutes;
+            SetLocal(plan.StartUtc);
+            suggestions = await Planner.SuggestAsync(planMinutes);
+            customTime = !suggestions.Any(IsSelected);
+            return;
+        }
+
+        calendarId = await Planner.DefaultCalendarIdAsync();
+        suggestions = await Planner.SuggestAsync(planMinutes);
+        if (suggestions.Count > 0)
+        {
+            PickSlot(suggestions[0]);
+        }
+        else
+        {
+            customTime = true;
+            planDate = todo.DueDate ?? Today;
+            planTime = todo.DueTime ?? TodoScheduling.DayStart.AddHours(1);
+        }
+    }
+
+    private bool IsSelected(DateTimeOffset slot)
+    {
+        var local = TimeZoneInfo.ConvertTime(slot, Clock.LocalTimeZone);
+        return planDate == DateOnly.FromDateTime(local.Date) && planTime == TimeOnly.FromDateTime(local.DateTime);
+    }
+
+    private void SetLocal(DateTimeOffset utc)
+    {
+        var local = TimeZoneInfo.ConvertTime(utc, Clock.LocalTimeZone);
+        planDate = DateOnly.FromDateTime(local.Date);
+        planTime = TimeOnly.FromDateTime(local.DateTime);
+    }
+
+    private void PickSlot(DateTimeOffset slot)
+    {
+        customTime = false;
+        SetLocal(slot);
+    }
+
+    private async Task SetDurationAsync(int minutes)
+    {
+        planMinutes = minutes;
+        suggestions = await Planner.SuggestAsync(minutes);
+        if (!customTime && !suggestions.Any(IsSelected) && suggestions.Count > 0)
+        {
+            PickSlot(suggestions[0]); // der gewählte Vorschlag passt für die neue Dauer nicht mehr
+        }
+    }
+
+    private async Task PlanAsync()
+    {
+        if (todo is null || busy)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            var result = await Planner.PlanAsync(todo, calendarId ?? calendars?.FirstOrDefault()?.Id, planDate, planTime, planMinutes);
+            if (result.IsFailure)
+            {
+                error = result.Error.Message;
+                return;
+            }
+
+            var hint = $"Eingeplant: {TodoDisplay.Plan(result.Value, Clock.LocalTimeZone, Today)}";
+            Nav.NavigateTo($"aufgaben/{Id}?hinweis={Uri.EscapeDataString(hint)}");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}
