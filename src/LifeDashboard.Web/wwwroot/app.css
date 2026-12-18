@@ -892,4 +892,57 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 /* --- Trenner --- */
 
 /* === Seiten: Dashboard, Digest, News, Finanzen, Sport, Rückblick (Anfang) === */
+/* Dashboard: ruhiger Kopf mit rundem Aktualisieren-Knopf, leise Leerzustände statt großer Zahlen */
+.dash-refresh .icon { width: 20px; height: 20px; }
+.dash-refresh:disabled { cursor: progress; }
+.dash-refresh.busy .icon { animation: dash-spin 0.9s linear infinite; }
+@keyframes dash-spin { to { transform: rotate(360deg); } }
+.dash-head-link { color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+.dash-head-link span { font-size: 16px; line-height: 1; }
+.dash-quiet { color: var(--muted); font-size: 15px; margin: 0; }
+.dash-sub { margin: 4px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.dash-value { font-size: 24px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; }
+.dash-unit { font-size: 15px; font-weight: 500; color: var(--muted); }
+.dash-grid .tile-title { margin-bottom: 8px; }
+
+/* Digest, Finanzen: Zeilen-Links mit kurzer Zusatzinfo rechts */
+.more-sub { margin-left: auto; color: var(--muted); font-size: 13px; text-align: right; }
+.more-sub + .more-chevron { margin-left: 8px; }
+
+/* News: Thema und Region nebeneinander, Meldungen in einer Karte statt vieler */
+.news-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-width: 520px; }
+.news-filters .input { min-width: 0; }
+.news-list .story { gap: 4px; }
+
+/* Finanzen */
+.fin-month-btn { width: 36px; height: 36px; font-size: 22px; }
+.fin-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fin-danger { padding: 0 4px; }
+
+/* Sport: Zeitraum klein neben der Kartenüberschrift */
+.sport-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.sport-head .tile-title { margin: 0; }
+.sport-period { width: auto; flex: none; padding-top: 6px; padding-bottom: 6px; }
+.sport-recent .exercises { margin-top: 6px; }
+
+.mehr-logout { padding: 8px 4px; }
+
+@media (max-width: 899px) {
+    /* Handy: Wetter und Aufgaben nebeneinander, Schlagzeilen und Märkte weiter unten */
+    .dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .dash-grid > * { grid-column: span 2; }
+    .dash-grid > .dash-pair { grid-column: span 1; }
+    .dash-grid > .dash-news { order: 1; }
+    .dash-grid > .dash-late { order: 2; }
+    .dash-pair .muted { overflow-wrap: anywhere; }
+
+    /* Budget-Kennzahlen in einer Reihe statt drei großer Kästen untereinander */
+    .fin-stats-budget { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .fin-stats-budget .fin-stat { padding: 10px 8px; }
+    .fin-stats-budget .fin-stat strong { font-size: 15px; overflow-wrap: anywhere; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dash-refresh.busy .icon { animation: none; opacity: 0.5; }
+}
 /* === Seiten: Dashboard, Digest, News, Finanzen, Sport, Rückblick (Ende) === */

@@ -178,6 +178,12 @@ public sealed record FilterOption<T>(string Label, T? Value)
 /// <summary>Begrüßung wie auf der App-Startseite.</summary>
 public static class Greeting
 {
-    public static string For(DateTimeOffset local)
-        => $"{(local.Hour < 11 ? "Guten Morgen" : local.Hour < 18 ? "Hallo" : "Guten Abend")} · {local.ToString("dddd, d. MMMM", CultureInfo.GetCultureInfo("de-AT"))}";
+    public static string For(DateTimeOffset local) => $"{Salutation(local)} · {Date(local)}";
+
+    /// <summary>Nur die Anrede („Guten Morgen“), für den kompakten Seitenkopf.</summary>
+    public static string Salutation(DateTimeOffset local)
+        => local.Hour < 11 ? "Guten Morgen" : local.Hour < 18 ? "Hallo" : "Guten Abend";
+
+    /// <summary>Datum als Unterzeile, z. B. „Freitag, 18. Dezember“.</summary>
+    public static string Date(DateTimeOffset local) => local.ToString("dddd, d. MMMM", CultureInfo.GetCultureInfo("de-AT"));
 }
