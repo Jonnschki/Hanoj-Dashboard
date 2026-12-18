@@ -9,6 +9,12 @@ public sealed record TodoItem(string Id, string Title, DateOnly? DueDate, TimeOn
 {
     public const int MaxTitleLength = 200;
 
+    /// <summary>Höchstlänge des Listennamens („Arbeit“, „Einkauf“).</summary>
+    public const int MaxListLength = 40;
+
+    /// <summary>Höchstlänge der Notizen.</summary>
+    public const int MaxNotesLength = 2000;
+
     /// <summary>Erledigt seit (null = offen).</summary>
     public DateTimeOffset? DoneUtc { get; init; }
 
@@ -20,6 +26,18 @@ public sealed record TodoItem(string Id, string Title, DateOnly? DueDate, TimeOn
 
     /// <summary>Bezugsdatum der Serie (Wochentag bzw. Tag im Monat); bleibt beim Verschieben einzelner Termine gleich.</summary>
     public DateOnly? RepeatAnchor { get; init; }
+
+    /// <summary>Liste bzw. Projekt (null = keine).</summary>
+    public string? ListName { get; init; }
+
+    /// <summary>Wichtigkeit (Standard: normal).</summary>
+    public TodoPriority Priority { get; init; } = TodoPriority.Normal;
+
+    /// <summary>Notizen (optional).</summary>
+    public string? Notes { get; init; }
+
+    /// <summary>Als Termin im Kalender eingeplant (null = nicht eingeplant).</summary>
+    public TodoPlan? Plan { get; init; }
 
     public bool IsDone => DoneUtc is not null;
 
@@ -120,12 +138,52 @@ public sealed record TodoItem(string Id, string Title, DateOnly? DueDate, TimeOn
         do
         {
             date = TodoRecurrence.Next(Repeat, anchor, date);
-            next = this with { DueDate = date, RepeatAnchor = anchor, ReminderSent = false, DoneUtc = null };
+            next = this with { DueDate = date, RepeatAnchor = anchor, ReminderSent = false, DoneUtc = null, Plan = null };
         }
         while (date < today || next.DueUtc(zone) <= nowUtc);
 
         return next;
     }
+
+    /// <summary>Liste, Wichtigkeit und Notizen setzen (leere Texte = keine).</summary>
+    public Result<TodoItem> WithDetails(string? listName, TodoPriority priority, string? notes)
+    {
+        var list = Clean(listName)?.TrimStart('#');
+        var text = Clean(notes);
+        if (!Enum.IsDefined(priority))
+        {
+            return Result<TodoItem>.Failure(new Error("todo.priority", "Unbekannte Wichtigkeit."));
+        }
+
+        if (list?.Length > MaxListLength)
+        {
+            return Result<TodoItem>.Failure(new Error("todo.list", $"Der Listenname darf höchstens {MaxListLength} Zeichen haben."));
+        }
+
+        if (text?.Length > MaxNotesLength)
+        {
+            return Result<TodoItem>.Failure(new Error("todo.notes", $"Notizen dürfen höchstens {MaxNotesLength} Zeichen haben."));
+        }
+
+        return Result<TodoItem>.Success(this with { ListName = string.IsNullOrEmpty(list) ? null : list, Priority = priority, Notes = text });
+    }
+
+    /// <summary>
+    /// Als Termin eingeplant: Der Tag des Termins wird zur Fälligkeit (eine Uhrzeit-Erinnerung bleibt nur, wenn der Tag gleich bleibt).
+    /// </summary>
+    public TodoItem PlannedAs(TodoPlan plan, TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(zone);
+        var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(plan.StartUtc, zone).Date);
+        var moved = day == DueDate ? this : MoveTo(day) with { DueTime = null };
+        return moved with { Plan = plan };
+    }
+
+    /// <summary>Verweis auf den Kalendertermin entfernen (der Termin selbst wird woanders gelöscht).</summary>
+    public TodoItem Unplanned() => this with { Plan = null };
+
+    private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     private static Error? Validate(string? title, DateOnly? dueDate, TimeOnly? dueTime, TodoRepeat repeat)
     {
@@ -181,13 +239,13 @@ public sealed record TodoAgenda(
         var all = items.ToList();
         var open = all.Where(t => !t.IsDone).ToList();
         static IOrderedEnumerable<TodoItem> ByDue(IEnumerable<TodoItem> list)
-            => list.OrderBy(t => t.DueDate).ThenBy(t => t.DueTime ?? TimeOnly.MaxValue).ThenBy(t => t.CreatedUtc);
+            => list.OrderBy(t => t.DueDate).ThenBy(t => t.Priority.Rank()).ThenBy(t => t.DueTime ?? TimeOnly.MaxValue).ThenBy(t => t.CreatedUtc);
 
         return new TodoAgenda(
             [.. ByDue(open.Where(t => t.DueDate < today))],
             [.. ByDue(open.Where(t => t.DueDate == today))],
             [.. ByDue(open.Where(t => t.DueDate > today))],
-            [.. open.Where(t => t.DueDate is null).OrderBy(t => t.CreatedUtc)],
+            [.. open.Where(t => t.DueDate is null).OrderBy(t => t.Priority.Rank()).ThenBy(t => t.CreatedUtc)],
             [.. all.Where(t => t.DoneUtc > nowUtc - DoneVisibleFor).OrderByDescending(t => t.DoneUtc)]);
     }
 

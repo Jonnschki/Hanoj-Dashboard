@@ -71,7 +71,8 @@ public sealed class SqliteTodoStore(SqliteDatabase database)
     }
 
     private static void Upsert(SQLiteConnection tx, TodoItem item) => tx.Execute(
-        "INSERT OR REPLACE INTO Todo (Id, Title, DueDate, DueTime, CreatedUtcTicks, DoneUtcTicks, ReminderSent, Repeat, RepeatAnchor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT OR REPLACE INTO Todo (Id, Title, DueDate, DueTime, CreatedUtcTicks, DoneUtcTicks, ReminderSent, Repeat, RepeatAnchor, "
+        + "ListName, Priority, Notes, PlanCalendarId, PlanEventId, PlanStartUtcTicks, PlanMinutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         item.Id,
         item.Title,
         item.DueDate?.ToString(DateFormat, CultureInfo.InvariantCulture),
@@ -80,7 +81,14 @@ public sealed class SqliteTodoStore(SqliteDatabase database)
         item.DoneUtc?.UtcTicks,
         item.ReminderSent ? 1 : 0,
         item.Repeat.ToString(),
-        item.RepeatAnchor?.ToString(DateFormat, CultureInfo.InvariantCulture));
+        item.RepeatAnchor?.ToString(DateFormat, CultureInfo.InvariantCulture),
+        item.ListName,
+        item.Priority.ToString(),
+        item.Notes,
+        item.Plan?.CalendarId,
+        item.Plan?.EventId,
+        item.Plan?.StartUtc.UtcTicks,
+        item.Plan?.Minutes);
 
     /// <summary>Entfernt Aufgaben, die vor mehr als <see cref="KeepDoneFor"/> erledigt wurden.</summary>
     public async Task<int> CleanUpAsync(DateTimeOffset nowUtc)
@@ -100,6 +108,12 @@ public sealed class SqliteTodoStore(SqliteDatabase database)
         ReminderSent = row.ReminderSent != 0,
         Repeat = Enum.TryParse<TodoRepeat>(row.Repeat, out var repeat) && Enum.IsDefined(repeat) ? repeat : TodoRepeat.None,
         RepeatAnchor = DateOnly.TryParseExact(row.RepeatAnchor, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var anchor) ? anchor : null,
+        ListName = row.ListName,
+        Priority = Enum.TryParse<TodoPriority>(row.Priority, out var priority) && Enum.IsDefined(priority) ? priority : TodoPriority.Normal,
+        Notes = row.Notes,
+        Plan = row is { PlanCalendarId: { Length: > 0 } calendarId, PlanEventId: { Length: > 0 } eventId, PlanStartUtcTicks: { } start, PlanMinutes: > 0 and var minutes }
+            ? new TodoPlan(calendarId, eventId, new DateTimeOffset(start, TimeSpan.Zero), minutes)
+            : null,
     };
 
     [Preserve(AllMembers = true)]
@@ -122,5 +136,19 @@ public sealed class SqliteTodoStore(SqliteDatabase database)
         public string? Repeat { get; set; }
 
         public string? RepeatAnchor { get; set; }
+
+        public string? ListName { get; set; }
+
+        public string? Priority { get; set; }
+
+        public string? Notes { get; set; }
+
+        public string? PlanCalendarId { get; set; }
+
+        public string? PlanEventId { get; set; }
+
+        public long? PlanStartUtcTicks { get; set; }
+
+        public int? PlanMinutes { get; set; }
     }
 }

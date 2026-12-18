@@ -139,6 +139,17 @@ public static class DatabaseSchema
             """,
             "CREATE INDEX IX_HabitCheck_Date ON HabitCheck (Date)",
         ],
+
+        // Version 7: Aufgaben-Management. Liste, Wichtigkeit (Text), Notizen und der eingeplante Kalendertermin.
+        [
+            "ALTER TABLE Todo ADD COLUMN ListName TEXT NULL",
+            "ALTER TABLE Todo ADD COLUMN Priority TEXT NOT NULL DEFAULT 'Normal'",
+            "ALTER TABLE Todo ADD COLUMN Notes TEXT NULL",
+            "ALTER TABLE Todo ADD COLUMN PlanCalendarId TEXT NULL",
+            "ALTER TABLE Todo ADD COLUMN PlanEventId TEXT NULL",
+            "ALTER TABLE Todo ADD COLUMN PlanStartUtcTicks INTEGER NULL",
+            "ALTER TABLE Todo ADD COLUMN PlanMinutes INTEGER NULL",
+        ],
     ];
 
     /// <summary>Aktuelle Zielversion.</summary>
