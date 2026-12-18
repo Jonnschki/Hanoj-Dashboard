@@ -424,7 +424,7 @@ Einfache To-do-Liste je Konto unter `/aufgaben` (Seitenleiste „Aufgaben“, am
   - Bei Serien gilt der Block nur für diesen Termin; der nächste ist wieder ungeplant.
   - Wird der Termin direkt in Google/Outlook verschoben, zeigt die Aufgabe weiter die ursprüngliche Zeit.
 - **Kalender-Seite:** Fällige Aufgaben ohne Termin stehen unter dem jeweiligen Tag (überfällige bei heute), mit
-  Abhaken und „Einplanen“ (öffnet `/aufgaben?plan=…`). Eingeplante Termine tragen das Abzeichen „Aufgabe“.
+  Abhaken; der Titel öffnet die Aufgabe (`/aufgaben/{Id}`). Eingeplante Termine tragen das Abzeichen „Aufgabe“.
 - Ablage: Spalten `ListName`, `Priority` (Text, Standard `Normal`), `Notes`, `PlanCalendarId`, `PlanEventId`,
   `PlanStartUtcTicks`, `PlanMinutes` (Migration 7). Logik in `Core/Todos` (`TodoFilter`, `TodoQuickAdd`,
   `TodoScheduling`), Orchestrierung in `Web/Services/TodoCalendarService`.

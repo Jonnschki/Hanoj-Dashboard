@@ -341,15 +341,6 @@ h1:focus { outline: none; }
 .row-action { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
 /* Kalender: Termine antippen, anlegen und bearbeiten */
-.cal-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 16px; }
-.cal-head > div { min-width: 0; }
-.cal-head .muted { margin: 0; }
-.event-button {
-    width: 100%; min-height: 44px; margin: 0; padding: 0; border: 0; background: none;
-    font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-sm);
-    transition: opacity var(--fast);
-}
-.event-button:active { opacity: 0.6; }
 .event-form { display: flex; flex-direction: column; gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .field-label { font-weight: 600; font-size: 14px; }
@@ -357,15 +348,11 @@ h1:focus { outline: none; }
 .when-row.all-day { grid-template-columns: minmax(0, 1fr); }
 .when-row .input { min-width: 0; display: block; }
 .event-notes { resize: vertical; min-height: 84px; }
-.event-actions { align-items: center; }
-.event-actions .btn { min-height: 48px; }
 .event-delete { background: none; margin-left: auto; }
 .event-detail { display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
 .event-detail-title { font-size: 18px; }
 .event-detail .notice { margin-top: 6px; }
 @media (max-width: 599px) {
-    .cal-new { width: 100%; }
-    .event-actions .btn-primary, .event-actions .btn-secondary { flex: 1 1 120px; }
     .event-delete { margin-left: 0; width: 100%; }
 }
 
