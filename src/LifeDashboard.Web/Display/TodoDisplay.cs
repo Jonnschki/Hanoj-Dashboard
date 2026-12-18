@@ -58,4 +58,47 @@ public static class TodoDisplay
             _ => null,
         };
     }
+
+    /// <summary>Tag und Uhrzeit kurz ("Heute 15:00", "Morgen 09:30", "Fr 19.12. 14:00").</summary>
+    public static string Slot(DateTimeOffset utc, TimeZoneInfo zone, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        var local = TimeZoneInfo.ConvertTime(utc, zone);
+        var date = DateOnly.FromDateTime(local.Date);
+        var time = local.ToString("HH:mm", CultureInfo.InvariantCulture);
+        return (date.DayNumber - today.DayNumber) switch
+        {
+            0 => "Heute " + time,
+            1 => "Morgen " + time,
+            _ => date.ToString("ddd dd.MM.", De).Replace("..", ".", StringComparison.Ordinal) + " " + time,
+        };
+    }
+
+    /// <summary>Eingeplanter Termin ("Heute 14:00–14:30"), null ohne.</summary>
+    public static string? Plan(TodoItem todo, TimeZoneInfo zone, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(todo);
+        ArgumentNullException.ThrowIfNull(zone);
+        return todo.Plan is { } plan
+            ? Slot(plan.StartUtc, zone, today) + "–" + TimeZoneInfo.ConvertTime(plan.EndUtc, zone).ToString("HH:mm", CultureInfo.InvariantCulture)
+            : null;
+    }
+
+    /// <summary>Dauer kurz ("30 Min.", "1 Std.", "1½ Std.").</summary>
+    public static string Duration(int minutes) => minutes switch
+    {
+        < 60 => $"{minutes} Min.",
+        60 => "1 Std.",
+        90 => "1½ Std.",
+        _ when minutes % 60 == 0 => $"{minutes / 60} Std.",
+        _ => $"{minutes / 60} Std. {minutes % 60} Min.",
+    };
+
+    /// <summary>Auswahl der Wichtigkeit, in dieser Reihenfolge.</summary>
+    public static IReadOnlyList<(TodoPriority Priority, string Label)> PriorityChoices { get; } =
+    [
+        (TodoPriority.High, "⭐ Wichtig"),
+        (TodoPriority.Normal, "Normal"),
+        (TodoPriority.Low, "Unwichtig"),
+    ];
 }

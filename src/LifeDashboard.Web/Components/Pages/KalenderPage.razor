@@ -1,6 +1,10 @@
 @page "/kalender"
 @using LifeDashboard.Core.CalendarEditing
+@using LifeDashboard.Core.Todos
+@using LifeDashboard.Infrastructure.Persistence
 @inject SyncCoordinator Sync
+@inject SqliteTodoStore Todos
+@inject TodoCalendarService Planner
 @inject IClock Clock
 @inject IJSRuntime JS
 
@@ -10,7 +14,7 @@
     <div class="cal-head">
         <div>
             <h1 class="page-title">Nächste 14 Tage</h1>
-            <p class="muted">Alle Kalender inkl. geteilter (read-only) Kalender. Tippe auf einen Termin für Details.</p>
+            <p class="muted">Alle Kalender inkl. geteilter (read-only) Kalender und deine fälligen Aufgaben. Tippe auf einen Termin für Details.</p>
         </div>
         @if (writable is { Count: > 0 } && draft is null)
         {
@@ -155,7 +159,7 @@
     }
     else if (days.Count == 0)
     {
-        <p class="muted">Keine Termine.</p>
+        <p class="muted">Keine Termine und keine fälligen Aufgaben.</p>
     }
     else
     {
@@ -171,12 +175,34 @@
                                 <span class="muted when">@e.When</span>
                                 <span class="event-body">
                                     <strong>@e.Title</strong>
-                                    <span class="meta"><span class="muted">@e.CalendarName</span> <span class="badge">@e.Badge</span></span>
+                                    <span class="meta">
+                                        <span class="muted">@e.CalendarName</span> <span class="badge">@e.Badge</span>
+                                        @if (planned.TryGetValue(row.Event.Id, out var task))
+                                        {
+                                            <span class="badge badge-task">@(task.IsDone ? "✓ Aufgabe erledigt" : "Aufgabe")</span>
+                                        }
+                                    </span>
                                 </span>
                             </button>
                         </li>
                     }
                 </ul>
+                @if (day.Tasks.Count > 0)
+                {
+                    <ul class="list cal-tasks" aria-label="Fällige Aufgaben">
+                        @foreach (var todo in day.Tasks)
+                        {
+                            <li class="todo">
+                                <input type="checkbox" aria-label="Erledigt" @onchange="() => CompleteTaskAsync(todo)" />
+                                <span class="todo-text">
+                                    <span>@(todo.Priority == TodoPriority.High ? "⭐ " : "")@todo.Title</span>
+                                    <span class="muted small">Aufgabe@(todo.DueDate < Today ? " · überfällig" : "")@(todo.DueTime is { } t ? " · " + t.ToString("HH:mm") : "")</span>
+                                </span>
+                                <a class="btn btn-secondary btn-small" href="aufgaben?plan=@todo.Id">Einplanen</a>
+                            </li>
+                        }
+                    </ul>
+                }
             </Tile>
         }
     }
@@ -185,7 +211,12 @@
 @code {
     private sealed record Row(EventItem Item, CalendarInfo Calendar, CalendarEvent Event);
 
-    private sealed record DayGroup(string Title, IReadOnlyList<Row> Rows);
+    private sealed record DayGroup(string Title, IReadOnlyList<Row> Rows, IReadOnlyList<TodoItem> Tasks);
+
+    // Termine, die zu einer eingeplanten Aufgabe gehören (Termin-Id → Aufgabe)
+    private Dictionary<string, TodoItem> planned = [];
+
+    private DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Clock.UtcNow, Clock.LocalTimeZone).Date);
 
     private List<DayGroup>? days;
     private IReadOnlyList<CalendarInfo>? writable;
@@ -214,11 +245,26 @@
     {
         writable = await Sync.GetWritableCalendarsAsync();
         var events = await Sync.GetEventsAsync(DateRange.Around(Clock.UtcNow, TimeSpan.FromDays(1), TimeSpan.FromDays(14)));
-        days = events
-            .GroupBy(e => e.Event.Schedule.SortKeyUtc.ToLocalTime().Date)
-            .Select(g => new DayGroup(
-                g.Key.ToString("dddd, d. MMMM", CultureInfo.GetCultureInfo("de-AT")),
-                g.Select(x => new Row(EventItem.From(x.Calendar, x.Event, includeDate: false), x.Calendar, x.Event)).ToList()))
+        var todos = await Todos.GetAllAsync();
+        planned = todos.Where(t => t.Plan is not null).GroupBy(t => t.Plan!.EventId).ToDictionary(g => g.Key, g => g.First());
+
+        var today = Today;
+        var byDay = events.ToLookup(e => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(e.Event.Schedule.SortKeyUtc, Clock.LocalTimeZone).Date));
+        var open = todos.Where(t => !t.IsDone && t.DueDate is not null && t.DueDate <= today.AddDays(14)).ToList();
+
+        // Überfällige Aufgaben stehen bei heute.
+        IReadOnlyList<TodoItem> TasksOn(DateOnly day) => day == today
+            ? [.. open.Where(t => t.DueDate < today && t.Plan is null), .. TodoScheduling.DueWithoutPlan(open, today)]
+            : day > today ? TodoScheduling.DueWithoutPlan(open, day) : [];
+
+        days = byDay.Select(g => g.Key)
+            .Union(open.Select(t => t.DueDate!.Value < today ? today : t.DueDate!.Value))
+            .Order()
+            .Select(day => new DayGroup(
+                day.ToString("dddd, d. MMMM", CultureInfo.GetCultureInfo("de-AT")),
+                byDay[day].Select(x => new Row(EventItem.From(x.Calendar, x.Event, includeDate: false), x.Calendar, x.Event)).ToList(),
+                TasksOn(day)))
+            .Where(d => d.Rows.Count > 0 || d.Tasks.Count > 0)
             .ToList();
     }
 
@@ -305,6 +351,13 @@
         {
             busy = false;
         }
+    }
+
+    private async Task CompleteTaskAsync(TodoItem todo)
+    {
+        await Planner.CompleteAsync(todo);
+        notice = $"„{todo.Title}“ erledigt.";
+        await LoadAsync();
     }
 
     private void Close() => Reset();
