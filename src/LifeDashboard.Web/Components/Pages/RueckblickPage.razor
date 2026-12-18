@@ -4,8 +4,7 @@
 <PageTitle>Wochenrückblick · Life Dashboard</PageTitle>
 
 <div class="page narrow">
-    <h1 class="page-title">Wochenrückblick</h1>
-    <p class="muted">@(review?.Title ?? "Wird erstellt …")</p>
+    <PageHeader Title="Wochenrückblick" Subtitle="@(review?.Title ?? "Wird erstellt …")" />
 
     @if (review is not null)
     {
@@ -97,7 +96,7 @@
             </Tile>
         }
 
-        <p class="muted small">Ab Freitag zeigt der Rückblick die laufende Woche, Montag bis Donnerstag die vergangene. Versand per Mail: <a href="einstellungen">Einstellungen → Wochenrückblick</a>.</p>
+        <p class="muted small">Ab Freitag die laufende Woche, sonst die vergangene · <a href="einstellungen">Mail-Versand</a></p>
     }
 </div>
 
