@@ -16,8 +16,11 @@
 <div class="page">
     <PageHeader Title="@greeting" Subtitle="@dateLine">
         <Actions>
-            <button class="round-btn dash-refresh @(isBusy ? "busy" : "")" title="Aktualisieren" aria-label="Aktualisieren" @onclick="LoadAsync" disabled="@isBusy" aria-busy="@(isBusy ? "true" : "false")">
+            <a class="round-btn" href="sync?autostart=true" title="Kalender jetzt synchronisieren" aria-label="Kalender synchronisieren">
                 <span class="icon" aria-hidden="true" style="--icon: url('icons/sync.svg')"></span>
+            </a>
+            <button class="round-btn dash-refresh @(isBusy ? "busy" : "")" title="Aktualisieren" aria-label="Aktualisieren" @onclick="LoadAsync" disabled="@isBusy" aria-busy="@(isBusy ? "true" : "false")">
+                <span class="icon" aria-hidden="true" style="--icon: url('icons/reload.svg')"></span>
             </button>
         </Actions>
     </PageHeader>

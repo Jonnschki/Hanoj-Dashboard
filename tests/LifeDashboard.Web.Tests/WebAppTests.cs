@@ -168,7 +168,7 @@ public sealed class WebAppTests(DashboardFactory factory) : IClassFixture<Dashbo
         login.Headers.Location!.ToString().Should().EndWith("/sync");
         var dashboard = await client.GetAsync("/");
         dashboard.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await dashboard.Content.ReadAsStringAsync()).Should().Contain("Aktualisieren");
+        (await dashboard.Content.ReadAsStringAsync()).Should().Contain("Aktualisieren").And.Contain("href=\"sync?autostart=true\"", "Sync mit einem Tippen vom Dashboard");
     }
 
     [Theory]
